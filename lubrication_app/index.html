@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calibrateur de lubrification</title>
+<meta name="claude:search" content="Outil scientifique pour calibrer, valider et utiliser les modèles de lubrification de comprimés (Kushner–Moore, version étendue et feed frame) à partir de données de laboratoire importées en CSV. Il évalue d'abord la qualité des données (refaire, compléter ou exploiter), ajuste les paramètres, valide le modèle et calcule temps de mélange, scale-up et réglages du feed frame. Exemples fictifs inclus.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Direction : carnet de paillasse. Papier gris-vert, encre bleu nuit, accent vert sauge-teal ; verdicts en couleurs sémantiques à part. Mise en page : bandeau d'étapes collant, une colonne de cartes. */
+:root{--bg:#F1F3EF;--surface:#FFFFFF;--ink:#17222C;--muted:#5A6672;--line:#D8DDD5;--accent:#0D6B5E;--accent-ink:#FFFFFF;--soft:#E3EEEA;
+--ok:#1D7A44;--okbg:#E2F1E7;--warn:#8F5C00;--warnbg:#FAEFD6;--bad:#B3261E;--badbg:#FBE3E0;--info:#35566F;--infobg:#E5EDF3;
+--c1:#0072B2;--c2:#D98E00;--c3:#009E73;--c4:#D55E00;--c5:#B0589A;--c6:#3D9BD6;
+--display:'Bricolage Grotesque',system-ui,sans-serif;--body:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12181E;--surface:#1A222B;--ink:#E6EBEF;--muted:#9AA7B3;--line:#2C3741;--accent:#4DC2AE;--accent-ink:#0B1A17;--soft:#1D3835;
+--ok:#5CC98A;--okbg:#16301F;--warn:#E6B450;--warnbg:#3A2E12;--bad:#FF8A80;--badbg:#3D1B19;--info:#8FB8D6;--infobg:#1B2B38;
+--c1:#56B4E9;--c2:#F0C050;--c3:#3DD6A5;--c4:#FF8F5A;--c5:#E69BCB;--c6:#8EC9F0;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12181E;--surface:#1A222B;--ink:#E6EBEF;--muted:#9AA7B3;--line:#2C3741;--accent:#4DC2AE;--accent-ink:#0B1A17;--soft:#1D3835;
+--ok:#5CC98A;--okbg:#16301F;--warn:#E6B450;--warnbg:#3A2E12;--bad:#FF8A80;--badbg:#3D1B19;--info:#8FB8D6;--infobg:#1B2B38;
+--c1:#56B4E9;--c2:#F0C050;--c3:#3DD6A5;--c4:#FF8F5A;--c5:#E69BCB;--c6:#8EC9F0;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);-webkit-font-smoothing:antialiased}
+header.top{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.bar{max-width:1120px;margin:0 auto;padding:12px 16px 0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px}
+h1{font:700 24px/1.1 var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+.priv{color:var(--muted);font-size:12.5px;margin-left:auto}
+#steps{max-width:1120px;margin:6px auto 0;padding:0 8px;display:flex;gap:2px;overflow-x:auto}
+.step{appearance:none;background:none;border:0;border-bottom:3px solid transparent;color:var(--muted);font:500 14px var(--body);padding:10px 12px;cursor:pointer;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.step:hover{color:var(--ink)}.step.on{color:var(--ink);border-bottom-color:var(--accent)}
+.step:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--soft);color:var(--accent);font:600 12px var(--mono)}
+.step.on .num{background:var(--accent);color:var(--accent-ink)}
+.dot{width:8px;height:8px;border-radius:50%;background:transparent}.dot.ok{background:var(--ok)}.dot.caveat{background:var(--warn)}.dot.complete{background:var(--warn)}.dot.redo{background:var(--bad)}
+main{max-width:1120px;margin:0 auto;padding:16px 16px 64px;display:flex;flex-direction:column;gap:14px}
+#view{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px 20px;min-width:0}
+h2{font:600 19px/1.25 var(--display);margin:0 0 10px;text-wrap:balance;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+h3{font:600 15px var(--body);margin:16px 0 6px}
+.lead{max-width:70ch;margin:0 0 12px;color:var(--ink)}.small{font-size:13.5px;color:var(--muted);max-width:80ch}.muted{color:var(--muted);font-weight:400;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.btn{appearance:none;font:500 14px var(--body);padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;display:inline-block}
+.btn:hover{border-color:var(--accent)}.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}.btn.ghost{background:transparent}
+.drop{border:1.5px dashed var(--line);border-radius:8px;padding:10px 12px;margin:10px 0 6px;color:var(--muted);font-size:13.5px}.drop.over{border-color:var(--accent);background:var(--soft)}
+textarea{width:100%;font:12.5px var(--mono);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
+input,select{font:14px var(--body);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-width:0}
+input[type=number]{width:104px;font-family:var(--mono);font-size:13.5px}
+.flash{min-height:20px;font-size:13.5px;color:var(--accent);margin-top:4px}.err{color:var(--bad)}
+code{font:12.5px var(--mono);background:var(--bg);padding:1px 5px;border-radius:4px}
+.tablewrap{overflow-x:auto;margin:8px 0}table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{font:600 12px var(--body);text-transform:none;color:var(--muted);text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums}
+table.small td,table.small th{padding:4px 8px;font-size:12.5px;white-space:nowrap}
+table.checks td:nth-child(1){font-weight:500;min-width:150px}table.checks td:nth-child(4){color:var(--muted);min-width:180px}
+.pill{display:inline-block;padding:1px 9px;border-radius:999px;font:600 11.5px var(--body);white-space:nowrap}
+.pill.ok{background:var(--okbg);color:var(--ok)}.pill.warn{background:var(--warnbg);color:var(--warn)}.pill.bad{background:var(--badbg);color:var(--bad)}.pill.info{background:var(--infobg);color:var(--info)}
+.vtag{font:600 12px var(--body);padding:2px 10px;border-radius:6px;white-space:nowrap}.vtag.ok{background:var(--okbg);color:var(--ok)}.vtag.caveat,.vtag.complete{background:var(--warnbg);color:var(--warn)}.vtag.redo{background:var(--badbg);color:var(--bad)}
+.banner{border-radius:10px;padding:14px 18px;border:1px solid;border-left-width:6px}
+.banner .bt{font:700 22px/1.2 var(--display)}.banner .bx{margin-top:4px;max-width:80ch}
+.banner.ok{background:var(--okbg);border-color:var(--ok);color:var(--ink)}.banner.ok .bt{color:var(--ok)}
+.banner.caveat,.banner.complete{background:var(--warnbg);border-color:var(--warn)}.banner.caveat .bt,.banner.complete .bt{color:var(--warn)}
+.banner.redo{background:var(--badbg);border-color:var(--bad)}.banner.redo .bt{color:var(--bad)}
+.todo{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px;max-width:90ch}.todo li.lv-bad::marker{color:var(--bad);font-weight:700}.todo li.lv-warn::marker{color:var(--warn)}
+.warnline{color:var(--warn);font-size:13.5px;margin:6px 0}
+.stats{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}.stats>div{background:var(--bg);border-radius:8px;padding:8px 14px;min-width:120px}.stats b{display:block;font:500 20px var(--mono);font-variant-numeric:tabular-nums}.stats span{font-size:12px;color:var(--muted)}.stats .big{background:var(--soft)}.stats .big b{color:var(--accent);font-size:24px}
+.eq{font:13.5px var(--mono);background:var(--bg);padding:8px 12px;border-radius:8px;overflow-x:auto}
+.inputs{display:flex;flex-wrap:wrap;gap:10px 16px;margin:8px 0}.inl{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted)}.inl.chk{flex-direction:row;align-items:center;align-self:end;color:var(--ink);gap:6px}
+.mapgrid,.critgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 14px;margin:10px 0}.mapgrid label,.critgrid label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start}
+.fig{margin:8px 0;min-width:0}.chart{width:100%;height:auto;max-width:640px;display:block}.chart .grid{stroke:var(--line);stroke-width:1}.chart .axis{stroke:var(--muted);stroke-width:1}
+.chart .tick{fill:var(--muted);font:11px var(--mono)}.chart .alabel{fill:var(--muted);font:12px var(--body)}.chart .zone{fill:var(--muted);font:11px var(--body)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--muted);margin-top:2px}.lg{display:inline-flex;align-items:center;gap:6px}.sw{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--sc)}.sw.s{border-radius:2px}
+details{margin:8px 0}summary{cursor:pointer;color:var(--accent);font-weight:500}details.card summary{font-size:15px}
+pre.report{white-space:pre-wrap;font:12.5px/1.55 var(--mono);background:var(--bg);padding:14px;border-radius:8px;overflow-x:auto;max-height:560px}
+.empty{color:var(--muted);padding:14px 0}.radio{display:inline-flex;gap:6px;align-items:center}
+table.edit input{width:100%;min-width:70px}table.edit input.name{min-width:120px}table.edit input[type=checkbox]{width:auto}
+@media (max-width:600px){h1{font-size:20px}.card{padding:14px}.priv{margin-left:0}}
+@media (prefers-reduced-motion:no-preference){.step,.btn{transition:border-color .15s,color .15s}}
+</style>
+</head>
+<body>
+<header class="top"><div class="bar"><h1>Calibrateur de lubrification</h1><span class="priv">Les données restent dans votre navigateur, rien n'est envoyé.</span></div><nav id="steps" aria-label="Étapes"></nav></header>
+<main><div id="view" aria-live="polite"></div></main>
+<script>
+'use strict';
+/* ===== Moteur : import, évaluation, calibration, validation ===== */
+const G = 9.81;
+const T975 = [NaN,12.706,4.303,3.182,2.776,2.571,2.447,2.365,2.306,2.262,2.228,2.201,2.179,2.160,2.145,2.131,2.120,2.110,2.101,2.093,2.086,2.080,2.074,2.069,2.064,2.060,2.056,2.052,2.048,2.045,2.042];
+const tq = df => df < 1 ? NaN : (df <= 30 ? T975[df] : 1.96);
+const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+const sum = a => a.reduce((s, v) => s + v, 0);
+const fin = v => typeof v === 'number' && isFinite(v);
+
+const CRIT = { // critères d'évaluation (modifiables dans l'interface)
+  minLevels: 6, minLevelsBad: 4, cvWarn: 10, cvBad: 25, snrWarn: 10, snrBad: 5,
+  lofWarn: 2, lofBad: 3.5, seGammaWarn: 20, seGammaBad: 40, zOut: 3.5,
+  valRatio: 1.5, // RMSE de validation <= valRatio x répétabilité
+  ffLamCvWarn: 25, ffLamCvBad: 50, ffSeWarn: 15, ffSeBad: 30
+};
+
+/* ---------- petites fonctions numériques ---------- */
+function inv(M) {
+  const n = M.length;
+  const A = M.map((r, i) => [...r, ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))]);
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    if (Math.abs(A[p][c]) < 1e-14) return null;
+    [A[c], A[p]] = [A[p], A[c]];
+    const d = A[c][c];
+    for (let j = 0; j < 2 * n; j++) A[c][j] /= d;
+    for (let r = 0; r < n; r++) if (r !== c) { const f = A[r][c]; if (f) for (let j = 0; j < 2 * n; j++) A[r][j] -= f * A[c][j]; }
+  }
+  return A.map(r => r.slice(n));
+}
+function linFor(x, y, g) {
+  const n = x.length; let se = 0, sy = 0, see = 0, sey = 0;
+  for (let i = 0; i < n; i++) { const e = Math.exp(-g * x[i]); se += e; sy += y[i]; see += e * e; sey += e * y[i]; }
+  const den = n * see - se * se;
+  if (Math.abs(den) < 1e-10 * n * n) return null;
+  const d = (n * sey - se * sy) / den, b0 = (sy - d * se) / n;
+  let sse = 0;
+  for (let i = 0; i < n; i++) { const r = y[i] - (b0 + d * Math.exp(-g * x[i])); sse += r * r; }
+  return { smin: b0, d, sse };
+}
+/* y = smin + (smax-smin)*exp(-g x) ; smin,smax linéaires pour g donné -> recherche 1D sur g */
+function fitExp(x, y) {
+  const n = x.length, xmax = Math.max(...x);
+  if (n < 4 || !(xmax > 0)) return null;
+  const cost = lg => { const f = linFor(x, y, Math.exp(lg)); return (!f || f.d <= 0 || f.smin < 0) ? Infinity : f.sse; };
+  const N = 240, lo = Math.log(0.02 / xmax), hi = Math.log(200 / xmax);
+  let bi = -1, bc = Infinity;
+  for (let i = 0; i <= N; i++) { const c = cost(lo + (hi - lo) * i / N); if (c < bc) { bc = c; bi = i; } }
+  if (bi < 0) return null;
+  let a = lo + (hi - lo) * Math.max(0, bi - 1) / N, b = lo + (hi - lo) * Math.min(N, bi + 1) / N;
+  const gr = 0.6180339887; let c1 = b - gr * (b - a), c2 = a + gr * (b - a), f1 = cost(c1), f2 = cost(c2);
+  for (let k = 0; k < 60; k++) {
+    if (f1 < f2) { b = c2; c2 = c1; f2 = f1; c1 = b - gr * (b - a); f1 = cost(c1); }
+    else { a = c1; c1 = c2; f1 = f2; c2 = a + gr * (b - a); f2 = cost(c2); }
+  }
+  const g = Math.exp((a + b) / 2), f = linFor(x, y, g);
+  if (!f || f.d <= 0) return null;
+  return { smax: f.smin + f.d, smin: f.smin, g, sse: f.sse, n };
+}
+function fitStats(fit, x) {
+  const { smax, smin, g } = fit, d = smax - smin, n = x.length, df = n - 3;
+  const s2 = fit.sse / Math.max(df, 1);
+  const J = x.map(v => { const e = Math.exp(-g * v); return [e, 1 - e, -d * v * e]; });
+  const M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (const r of J) for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) M[a][b] += r[a] * r[b];
+  const iv = inv(M), cov = iv ? iv.map(r => r.map(v => v * s2)) : null;
+  return { df, s: Math.sqrt(s2), cov, se: cov ? cov.map((r, i) => Math.sqrt(Math.max(r[i], 0))) : [NaN, NaN, NaN] };
+}
+const predKM = (p, x) => p.smin + (p.smax - p.smin) * Math.exp(-p.g * x);
+function predCI(p, st, x) {
+  if (!st || !st.cov || !(st.df >= 1)) return NaN;
+  const e = Math.exp(-p.g * x), d = p.smax - p.smin, gr = [e, 1 - e, -d * x * e];
+  let v = 0; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) v += gr[a] * st.cov[a][b] * gr[b];
+  return tq(st.df) * Math.sqrt(Math.max(v, 0));
+}
+const invKM = (p, ts) => (ts > p.smin && ts < p.smax) ? -Math.log((ts - p.smin) / (p.smax - p.smin)) / p.g : NaN;
+
+/* ---------- lecture de fichier ---------- */
+function parseTable(text) {
+  const lines = text.replace(/\r/g, '').split('\n').filter(l => l.trim() !== '');
+  if (lines.length < 2) return null;
+  const cnt = (s, ch) => s.split(ch).length - 1;
+  const delim = cnt(lines[0], '\t') > 0 ? '\t' : cnt(lines[0], ';') > 0 ? ';' : ',';
+  const split = l => {
+    const out = []; let cur = '', q = false;
+    for (const ch of l) { if (ch === '"') q = !q; else if (ch === delim && !q) { out.push(cur); cur = ''; } else cur += ch; }
+    out.push(cur); return out.map(s => s.trim());
+  };
+  return { delim, header: split(lines[0]), rows: lines.slice(1).map(split) };
+}
+function toNum(s, delim) {
+  if (typeof s === 'number') return s;
+  if (s === undefined || s === null) return NaN;
+  let t = String(s).trim(); if (t === '' || /^(na|nan|n\/a|-)$/i.test(t)) return NaN;
+  if (delim !== ',') t = t.replace(',', '.');
+  return Number(t);
+}
+const FIELDS = [ // [champ, libellé, alias]
+  ['id', 'Identifiant échantillon', ['id', 'sample', 'echantillon', 'échantillon', 'sample_id']],
+  ['form', 'Formulation', ['formulation', 'formula', 'mix']],
+  ['lub', 'Lubrifiant (%)', ['lubricant_pct', 'lub_pct', 'mgst', 'mgst_pct', 'lubrifiant', 'lubricant']],
+  ['stage', 'Étape (blend / ff)', ['stage', 'etape', 'étape']],
+  ['blender', 'Mélangeur', ['blender', 'melangeur', 'mélangeur', 'equipment']],
+  ['btype', 'Type de mélangeur', ['blender_type', 'type', 'type_melangeur']],
+  ['role', 'Rôle (calib / valid)', ['role', 'rôle', 'set', 'usage']],
+  ['V', 'Volume V (cm³)', ['v_cm3', 'v', 'volume', 'volume_cm3']],
+  ['H', 'Headspace H (0–1)', ['h', 'headspace']],
+  ['N', 'Vitesse N (rpm)', ['n_rpm', 'rpm', 'speed', 'vitesse']],
+  ['t', 'Temps (min)', ['t_min', 'time_min', 'time', 'temps', 'temps_min']],
+  ['R', 'Tours R', ['r_rev', 'revs', 'tours', 'revolutions', 'nb_tours']],
+  ['r', 'Rayon mélangeur (m)', ['radius_m', 'r_m', 'rayon_m', 'rayon']],
+  ['eps', 'Porosité ε', ['porosity', 'porosite', 'porosité', 'eps', 'epsilon']],
+  ['TS', 'TS (MPa)', ['ts_mpa', 'ts', 'tensile_strength', 'resistance', 'résistance']],
+  ['blendK', 'K du mélange (feed frame)', ['blend_k', 'k_blend', 'k_melange']],
+  ['ffrpm', 'Vitesse palettes (rpm)', ['ff_rpm', 'feedframe_rpm', 'paddle_rpm']],
+  ['rp', 'Rayon palettes (m)', ['rp_m', 'paddle_radius_m']],
+  ['tF', 'Temps de séjour (s)', ['tf_s', 'residence_s']],
+  ['Np', 'Nombre de palettes', ['np', 'n_paddles', 'paddles']]
+];
+function autoMap(header) {
+  const map = {}; const low = header.map(h => h.toLowerCase().trim());
+  for (const [f, , al] of FIELDS) { const i = low.findIndex(h => al.includes(h)); map[f] = i; }
+  return map;
+}
+function buildRecords(tbl, map) {
+  const recs = [], issues = [];
+  const g = (row, f) => (map[f] >= 0 ? row[map[f]] : undefined);
+  const str = (row, f) => { const v = g(row, f); return v === undefined || v === '' ? '' : String(v).trim(); };
+  const num = (row, f) => toNum(g(row, f), tbl.delim);
+  tbl.rows.forEach((row, i) => {
+    const line = i + 2;
+    const stageRaw = str(row, 'stage').toLowerCase();
+    const stage = /^(ff|feed|feedframe|feed frame|feed_frame)/.test(stageRaw) ? 'ff' : 'blend';
+    const role = /^(v|val|valid|validation)/.test(str(row, 'role').toLowerCase()) ? 'valid' : 'calib';
+    const bt = str(row, 'btype').toLowerCase();
+    const turb = bt.includes('turbula');
+    const V = num(row, 'V'), H = num(row, 'H'), N = num(row, 'N'), t = num(row, 't'), Rr = num(row, 'R');
+    const R = fin(Rr) ? Rr : (fin(N) && fin(t) ? N * t : NaN);
+    let K = NaN;
+    if (fin(V) && fin(H) && fin(R)) K = (turb ? 1.5 : 1) * Math.cbrt(V) * H * R;
+    const blendK = num(row, 'blendK');
+    const r = num(row, 'r');
+    const Fr = fin(N) && fin(r) && N > 0 ? Math.pow(2 * Math.PI * N / 60, 2) * r / G : NaN;
+    const rec = {
+      line, id: str(row, 'id'), form: str(row, 'form') || '(non précisée)', lub: str(row, 'lub'), stage, role,
+      blender: str(row, 'blender') || '(non précisé)', turb, V, H, N, t, R, r, Fr, eps: num(row, 'eps'), TS: num(row, 'TS'),
+      K: stage === 'ff' ? (fin(blendK) ? blendK : K) : K,
+      ffrpm: num(row, 'ffrpm'), rp: num(row, 'rp'), tF: num(row, 'tF'), Np: num(row, 'Np')
+    };
+    rec.group = rec.form + ' | ' + (rec.lub === '' ? '? %' : rec.lub + ' %');
+    if (!fin(rec.TS) || rec.TS <= 0) { issues.push({ line, msg: 'TS manquante ou ≤ 0' }); return; }
+    if (!fin(rec.K)) { issues.push({ line, msg: stage === 'ff' ? 'K du mélange introuvable (blend_K ou V, H, N, t)' : 'K incalculable (V, H et N×t ou R requis)' }); return; }
+    if (stage === 'ff' && !(fin(rec.ffrpm) && fin(rec.rp) && fin(rec.tF) && fin(rec.Np))) { issues.push({ line, msg: 'feed frame : ff_rpm, rp_m, tF_s et Np requis' }); return; }
+    recs.push(rec);
+  });
+  return { recs, issues };
+}
+
+/* ---------- échantillons : profils TS-porosité -> TS à ε = 0,15 ---------- */
+const EPS_REF = 0.15;
+function deriveSamples(recs) {
+  const bykey = new Map();
+  for (const r of recs) {
+    const k = r.stage + '|' + (r.id || ('#' + r.blender + '|' + r.N + '|' + r.K.toPrecision(4) + '|' + r.ffrpm)) ;
+    if (!bykey.has(k)) bykey.set(k, []); bykey.get(k).push(r);
+  }
+  const samples = [], excluded = [], profNotes = { n: 0, lowR2: [], extrap: [], two: [] };
+  let anon = 0;
+  for (const [, rows] of bykey) {
+    const head = rows[0];
+    const withEps = rows.filter(r => fin(r.eps));
+    const distinct = [...new Set(withEps.map(r => r.eps.toFixed(4)))];
+    let ts, note = '';
+    if (distinct.length >= 2) {
+      const e = withEps.map(r => r.eps), ly = withEps.map(r => Math.log(r.TS));
+      const me = mean(e), my = mean(ly); let sxx = 0, sxy = 0, syy = 0;
+      for (let i = 0; i < e.length; i++) { sxx += (e[i] - me) ** 2; sxy += (e[i] - me) * (ly[i] - my); syy += (ly[i] - my) ** 2; }
+      const b = sxy / sxx, a = my - b * me; const sseP = Math.max(syy - b * sxy, 0), r2 = e.length > 2 ? Math.sqrt(sseP / (e.length - 2)) : 0;
+      ts = Math.exp(a + b * EPS_REF); profNotes.n++;
+      if (distinct.length === 2) profNotes.two.push(head.id || head.line);
+      if (r2 > 0.12 && distinct.length >= 3) profNotes.lowR2.push(head.id || head.line);
+      if (EPS_REF < Math.min(...e) - 0.005 || EPS_REF > Math.max(...e) + 0.005) profNotes.extrap.push(head.id || head.line);
+    } else {
+      const r0 = rows[0];
+      if (fin(r0.eps) && Math.abs(r0.eps - EPS_REF) > 0.01) { excluded.push({ line: r0.line, msg: 'une seule porosité (' + r0.eps + ') ≠ 0,15 : TS non utilisable (ajoutez un profil TS–porosité)' }); continue; }
+      ts = mean(rows.map(r => r.TS));
+    }
+    samples.push(Object.assign({}, head, { TS: ts, uid: ++anon }));
+  }
+  return { samples, excluded, profNotes };
+}
+
+/* ---------- niveaux, répétabilité ---------- */
+const frFactor = (s, n) => (fin(s.Fr) && s.Fr > 1 ? Math.pow(s.Fr, n) : 1);
+function levelKey(s) { return s.blender + '|' + (fin(s.N) ? s.N : '') + '|' + s.K.toPrecision(3); }
+function makeLevels(samples) {
+  const m = new Map();
+  for (const s of samples) { const k = levelKey(s); if (!m.has(k)) m.set(k, []); m.get(k).push(s); }
+  return [...m.entries()].map(([key, rows]) => ({ key, rows, x: rows[0].x, mean: mean(rows.map(r => r.TS)), n: rows.length })).sort((a, b) => a.x - b.x);
+}
+function repeatability(levels) {
+  let ss = 0, df = 0; const cvs = [];
+  for (const L of levels) if (L.n >= 2) {
+    const m = L.mean; const v = sum(L.rows.map(r => (r.TS - m) ** 2)); ss += v; df += L.n - 1;
+    cvs.push({ x: L.x, cv: 100 * Math.sqrt(v / (L.n - 1)) / m });
+  }
+  return { sd: df > 0 ? Math.sqrt(ss / df) : NaN, df, cvs };
+}
+
+/* ---------- exposant n libre (test de n = 1/2) ---------- */
+function fitNfree(samples) {
+  const fr = samples.filter(s => fin(s.Fr) && s.Fr > 1);
+  const speeds = new Set(fr.map(s => s.N));
+  if (fr.length < 4 || speeds.size < 2) return null;
+  const sse = n => { const x = samples.map(s => s.K * frFactor(s, n)), f = fitExp(x, samples.map(s => s.TS)); return f ? f.sse : Infinity; };
+  let best = { n: 0, c: Infinity };
+  for (let n = 0; n <= 1.5001; n += 0.02) { const c = sse(n); if (c < best.c) best = { n, c }; }
+  if (!isFinite(best.c)) return null;
+  const h = 0.1, a = (sse(best.n + h) + sse(best.n - h) - 2 * best.c) / (2 * h * h);
+  const df = samples.length - 4, s2 = best.c / Math.max(df, 1);
+  const se = a > 0 ? Math.sqrt(s2 / a) : NaN;
+  return { n: best.n, se, profile: Array.from({ length: 31 }, (_, i) => { const n = i * 0.05; return [n, sse(n)]; }) };
+}
+
+/* ---------- suggestions de niveaux à ajouter ---------- */
+function suggest(fit, samples, nAssigned) {
+  if (!fit) return { x: [], perBlender: [] };
+  const g = fit.g, xs = samples.map(s => s.x);
+  const ideal = [0, 0.3, 0.7, 1.2, 1.8, 2.6, 3.5, 4.6].map(v => v / g);
+  const miss = ideal.filter(t => t === 0 ? !xs.some(x => x <= 0.12 / g) : !xs.some(x => Math.abs(x - t) <= 0.3 * t));
+  const per = [];
+  const byB = new Map(); for (const s of samples) { if (!byB.has(s.blender)) byB.set(s.blender, []); byB.get(s.blender).push(s); }
+  for (const [b, rows] of byB) {
+    const withR = rows.filter(s => fin(s.R) && s.R > 0 && s.K > 0);
+    if (!withR.length) continue;
+    const kpr = mean(withR.map(s => s.K / s.R)), ff = mean(withR.map(s => frFactor(s, nAssigned)));
+    const N = mean(rows.filter(s => fin(s.N)).map(s => s.N));
+    per.push({ blender: b, kpr: kpr * ff, N, R: miss.map(x => x / (kpr * ff)) });
+  }
+  return { x: miss, perBlender: per };
+}
+
+/* ---------- ÉVALUATION + CALIBRATION du mélange ---------- */
+function analyzeBlend(recs, nAssigned = 0.5, crit = CRIT) {
+  const out = { checks: [], excluded: [], nAssigned };
+  const add = (id, title, level, msg, kind, action) => out.checks.push({ id, title, level, msg, kind: kind || '', action: action || '' });
+  const d = deriveSamples(recs); out.excluded = d.excluded; out.profNotes = d.profNotes;
+  const samples = d.samples.filter(s => s.stage === 'blend');
+  samples.forEach(s => { s.x = s.K * frFactor(s, nAssigned); });
+  out.samples = samples;
+  if (samples.length < 4) {
+    add('D1', 'Quantité de données', 'bad', samples.length + ' échantillon(s) exploitable(s) : il en faut au moins 4 pour ajuster 3 paramètres.', 'complete', 'Mesurer au moins ' + crit.minLevels + ' niveaux de K.');
+    out.verdict = verdictOf(out.checks); return out;
+  }
+  add('D1', 'Quantité de données', 'ok', samples.length + ' échantillons exploitables' + (d.excluded.length ? ', ' + d.excluded.length + ' ligne(s) exclue(s)' : '') + '.');
+  if (d.excluded.length) out.checks[out.checks.length - 1].level = 'warn', out.checks[out.checks.length - 1].action = 'Corriger les lignes exclues (voir détail).';
+  const levels = makeLevels(samples); out.levels = levels;
+  const rep = repeatability(levels); out.rep = rep;
+  const x = samples.map(s => s.x), y = samples.map(s => s.TS);
+  const fit = fitExp(x, y); out.fit = fit;
+  // niveaux
+  const nl = levels.length;
+  add('D2', 'Niveaux de K distincts', nl >= crit.minLevels ? 'ok' : nl >= crit.minLevelsBad ? 'warn' : 'bad',
+    nl + ' niveau(x) (objectif ≥ ' + crit.minLevels + ').', 'complete', nl >= crit.minLevels ? '' : 'Ajouter des niveaux de K (voir propositions).');
+  // répétabilité
+  const nRep = levels.filter(L => L.n >= 2).length;
+  if (nRep === 0) add('D3', 'Répétabilité', 'warn', 'Aucune répétition : le bruit de mesure ne peut pas être estimé directement.', 'complete', 'Répéter au moins 3 niveaux (début de décroissance, milieu, plateau).');
+  else {
+    const cvAll = rep.sd / mean(samples.map(s => s.TS)) * 100; out.cv = cvAll;
+    add('D3', 'Répétabilité', cvAll <= crit.cvWarn ? 'ok' : cvAll <= crit.cvBad ? 'warn' : 'bad',
+      'écart-type de répétabilité ' + rep.sd.toFixed(3) + ' MPa (CV ≈ ' + cvAll.toFixed(1) + ' %, ' + nRep + ' niveau(x) répété(s)).', 'redo',
+      cvAll <= crit.cvWarn ? '' : 'Dispersion trop forte : vérifier pesée, homogénéité du mélange, compression et mesure de dureté.');
+  }
+  if (!fit) {
+    add('D4', 'Ajustement du modèle', 'bad', 'Aucune décroissance exponentielle valide ne s’ajuste (TS non décroissante, ou plateau absent donnant σmin < 0).', 'complete', 'Compléter avec K proche de 0 et des K élevés (plateau), ou refaire si la TS ne décroît pas.');
+    out.verdict = verdictOf(out.checks); out.suggest = suggest(null, samples, nAssigned); return out;
+  }
+  const st = fitStats(fit, x); out.stats = st;
+  const s = isFinite(rep.sd) && rep.df >= 2 ? rep.sd : st.s; out.noise = s; out.noiseSource = isFinite(rep.sd) && rep.df >= 2 ? 'répétabilité' : 'résidus';
+  // ancrage et plateau
+  const xmin = Math.min(...x), xmax = Math.max(...x);
+  add('D5', 'Point de départ (σmax)', xmin <= 0.15 / fit.g ? 'ok' : 'warn',
+    xmin <= 0.15 / fit.g ? 'K minimal = ' + xmin.toFixed(0) + ' ≤ 0,15/γ : σmax est mesuré.' : 'K minimal = ' + xmin.toFixed(0) + ' : σmax est extrapolé.', 'complete', xmin <= 0.15 / fit.g ? '' : 'Ajouter un niveau à K ≈ 0 (lubrifiant ajouté, mélange minimal).');
+  const pl = xmax * fit.g;
+  add('D6', 'Plateau (σmin)', pl >= 3 ? 'ok' : pl >= 2 ? 'warn' : 'bad',
+    'K maximal × γ = ' + pl.toFixed(1) + ' (≥ 3 : TS à moins de 5 % de σmin).', 'complete', pl >= 3 ? '' : 'Ajouter des niveaux à K ≥ ' + Math.round(3.5 / fit.g) + ' pour atteindre le plateau.');
+  const trans = levels.filter(L => L.x * fit.g >= 0.3 && L.x * fit.g <= 2.5).length;
+  add('D7', 'Zone de décroissance', trans >= 3 ? 'ok' : trans === 2 ? 'warn' : 'bad', trans + ' niveau(x) entre 0,3/γ et 2,5/γ (objectif ≥ 3).', 'complete', trans >= 3 ? '' : 'Ajouter des niveaux entre K = ' + Math.round(0.3 / fit.g) + ' et ' + Math.round(2.5 / fit.g) + '.');
+  // monotonie
+  let viol = 0; const vio = [];
+  for (let i = 0; i < levels.length - 1; i++) {
+    const a = levels[i], b = levels[i + 1];
+    if (b.mean - a.mean > 2.5 * s * Math.sqrt(1 / a.n + 1 / b.n)) { viol++; vio.push(Math.round(a.x) + ' → ' + Math.round(b.x)); }
+  }
+  add('D8', 'Décroissance monotone', viol === 0 ? 'ok' : viol === 1 ? 'warn' : 'bad', viol === 0 ? 'La TS ne remonte pas avec K.' : 'Remontée anormale de TS entre niveaux : ' + vio.join(' ; ') + '.', 'redo', viol ? 'Vérifier l’ordre des lots, les identifiants et les mesures de ces niveaux.' : '');
+  // rapport signal / bruit
+  const snr = (fit.smax - fit.smin) / s; out.snr = snr;
+  add('D9', 'Signal / bruit', snr >= crit.snrWarn ? 'ok' : snr >= crit.snrBad ? 'warn' : 'bad', 'amplitude de la décroissance / bruit = ' + snr.toFixed(1) + ' (objectif ≥ ' + crit.snrWarn + ').', 'redo', snr >= crit.snrWarn ? '' : 'Le signal se distingue mal du bruit : réduire la dispersion de mesure ou choisir une formulation/lubrifiant plus sensible.');
+  // qualité d'ajustement
+  const rmse = Math.sqrt(fit.sse / samples.length); out.rmse = rmse;
+  if (isFinite(rep.sd) && rep.df >= 3) {
+    const lof = st.s / rep.sd; out.lof = lof;
+    add('D10', 'Qualité d’ajustement', lof <= crit.lofWarn ? 'ok' : lof <= crit.lofBad ? 'warn' : 'bad', 'écart résiduel / répétabilité = ' + lof.toFixed(1) + ' (objectif ≤ ' + crit.lofWarn + ').', 'redo', lof <= crit.lofWarn ? '' : 'Le modèle exponentiel ne suit pas les données au-delà du bruit : erreur de manip probable, ou modèle inadapté à ce mélange.');
+  } else add('D10', 'Qualité d’ajustement', 'info', 'Non évaluable sans répétitions suffisantes : RMSE = ' + rmse.toFixed(3) + ' MPa.');
+  // incertitude paramètres
+  const rse = 100 * st.se[2] / fit.g; out.rseGamma = rse;
+  add('D11', 'Incertitude sur γ', rse <= crit.seGammaWarn ? 'ok' : rse <= crit.seGammaBad ? 'warn' : 'bad', 'erreur standard relative de γ = ' + (isFinite(rse) ? rse.toFixed(0) : '?') + ' %.', 'complete', rse <= crit.seGammaWarn ? '' : 'Ajouter des points dans la zone de décroissance et/ou répéter.');
+  // valeurs aberrantes
+  const outl = [];
+  const resAll = samples.map(sm => sm.TS - predKM(fit, sm.x)), med = a => { const b = [...a].sort((p, q) => p - q), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+  const sRob = samples.length >= 8 ? 1.4826 * med(resAll.map(v => Math.abs(v - med(resAll)))) : s;
+  const sOut = Math.max(Math.min(s, sRob), 0.02); out.sOut = sOut;
+  samples.forEach((sm, i) => { const z = (sm.TS - predKM(fit, sm.x)) / sOut; sm.res = sm.TS - predKM(fit, sm.x); sm.z = z; if (Math.abs(z) > crit.zOut) outl.push(sm); });
+  out.outliers = outl;
+  add('D12', 'Valeurs aberrantes', outl.length === 0 ? 'ok' : outl.length / samples.length > 0.1 ? 'bad' : 'warn',
+    outl.length === 0 ? 'Aucun résidu au-delà de ± ' + crit.zOut + ' écarts-types robustes.' : outl.length + ' point(s) à plus de ' + crit.zOut + ' écarts-types robustes : ' + outl.map(o => (o.id || 'ligne ' + o.line) + ' (K=' + Math.round(o.K) + ', ' + (o.res >= 0 ? '+' : '') + o.res.toFixed(2) + ' MPa)').join(' ; ') + '.', 'redo',
+    outl.length ? 'Re-mesurer ou refaire ces échantillons avant d’exploiter le modèle.' : '');
+  // profils
+  if (d.profNotes.n > 0) {
+    const bad = d.profNotes.lowR2.length, ex = d.profNotes.extrap.length, two = d.profNotes.two.length;
+    add('D13', 'Profils TS–porosité', (bad || ex) ? 'warn' : 'ok', d.profNotes.n + ' profil(s) : ' + (bad ? bad + ' avec un écart résiduel de ln(TS) > 0,12 ; ' : '') + (ex ? ex + ' avec ε = 0,15 hors de la plage mesurée ; ' : '') + (two ? two + ' à 2 porosités seulement ; ' : '') + (bad || ex || two ? '' : 'tous cohérents.'), 'redo', (bad || ex) ? 'Mesurer des porosités encadrant 0,15 (par ex. 0,10 à 0,20) et vérifier la linéarité de ln(TS) en fonction de ε (modèle de Ryshkewitsch–Duckworth).' : '');
+  }
+  // domaine / extension
+  const fr = samples.filter(sm => fin(sm.Fr) && sm.Fr > 1);
+  if (fr.length) {
+    const nf = fitNfree(samples); out.nFit = nf;
+    if (nf) add('D14', 'Mélange haute intensité (Fr > 1)', Math.abs(nf.n - 0.5) <= 2 * nf.se || !isFinite(nf.se) ? 'ok' : 'warn',
+      'n libre = ' + nf.n.toFixed(2) + ' ± ' + (isFinite(nf.se) ? nf.se.toFixed(2) : '?') + ' (hypothèse n = ½).', 'redo', Math.abs(nf.n - 0.5) <= 2 * nf.se || !isFinite(nf.se) ? '' : 'L’exposant ½ du modèle étendu n’est pas confirmé : n doit être discuté avant usage.');
+    else add('D14', 'Mélange haute intensité (Fr > 1)', 'warn', fr.length + ' échantillon(s) à Fr > 1 mais moins de 2 vitesses différentes : n = ½ ne peut pas être contrôlé.', 'complete', 'Mesurer au moins 2 vitesses avec Fr > 1.');
+  } else if (samples.some(sm => !fin(sm.Fr))) add('D14', 'Intensité de mélange', 'info', 'Rayon ou vitesse absents pour certains échantillons : Fr non calculé (n = 0 appliqué, modèle KM simple).');
+  out.suggest = suggest(fit, samples, nAssigned);
+  out.verdict = verdictOf(out.checks);
+  return out;
+}
+function verdictOf(checks) {
+  if (checks.some(c => c.level === 'bad' && c.kind === 'redo')) return { code: 'redo', label: 'À refaire' };
+  if (checks.some(c => c.level === 'bad' && c.kind === 'complete')) return { code: 'complete', label: 'À compléter' };
+  if (checks.some(c => c.level === 'warn')) return { code: 'caveat', label: 'Exploitable avec réserves' };
+  return { code: 'ok', label: 'Exploitable' };
+}
+
+/* ---------- validation du modèle de mélange ---------- */
+function looByLevel(an) {
+  const out = [];
+  for (const L of an.levels) {
+    const keep = an.samples.filter(s => levelKey(s) !== L.key);
+    const f = fitExp(keep.map(s => s.x), keep.map(s => s.TS));
+    out.push({ x: L.x, meas: L.mean, pred: f ? predKM(f, L.x) : NaN, n: L.n });
+  }
+  return out;
+}
+function metrics(pairs) { // [{meas,pred}]
+  const e = pairs.filter(p => fin(p.pred)).map(p => p.pred - p.meas);
+  if (!e.length) return { n: 0, rmse: NaN, mae: NaN, max: NaN, bias: NaN };
+  return { n: e.length, rmse: Math.sqrt(mean(e.map(v => v * v))), mae: mean(e.map(Math.abs)), max: Math.max(...e.map(Math.abs)), bias: mean(e) };
+}
+function externalBlend(an, validRecs, nAssigned) {
+  if (!an.fit) return null;
+  const d = deriveSamples(validRecs).samples.filter(s => s.stage === 'blend');
+  const rows = d.map(s => { s.x = s.K * frFactor(s, nAssigned); const p = predKM(an.fit, s.x), ci = predCI(an.fit, an.stats, s.x); return { s, x: s.x, K: s.K, meas: s.TS, pred: p, ci, err: p - s.TS }; });
+  return rows;
+}
+function verdictValidation(rows, sd, tol, crit = CRIT) {
+  if (!rows || !rows.length) return null;
+  const m = metrics(rows), inTol = rows.filter(r => Math.abs(r.err) <= tol).length;
+  const ratio = isFinite(sd) ? m.rmse / sd : NaN;
+  let code, label;
+  if (inTol === rows.length) { code = 'ok'; label = 'Validé'; }
+  else if (inTol / rows.length >= 0.8 && (!isFinite(ratio) || ratio <= crit.valRatio * 1.5)) { code = 'caveat'; label = 'Validé avec réserves'; }
+  else { code = 'redo'; label = 'Non validé'; }
+  return { code, label, m, inTol, n: rows.length, ratio, tol };
+}
+
+/* ---------- feed frame ---------- */
+const kff = r => 2 * Math.PI * r.rp * (r.ffrpm / 60) * r.tF * r.Np;
+function ffSigmaB(an, rec, nAssigned) { const fx = frFactor(rec, nAssigned); return predKM(an.fit, rec.K * fx); }
+function fitLambda(rows) { // rows: {Kff, sB, sF}, smin commun
+  return null;
+}
+function analyzeFF(recs, an, nAssigned = 0.5, crit = CRIT) {
+  const out = { checks: [] };
+  const add = (id, title, level, msg, kind, action) => out.checks.push({ id, title, level, msg, kind: kind || '', action: action || '' });
+  if (!an || !an.fit) { add('F0', 'Modèle de mélange requis', 'bad', 'Le feed frame se calibre sur un modèle de mélange valide.', 'complete', 'Calibrer d’abord le mélange.'); out.verdict = verdictOf(out.checks); return out; }
+  const d = deriveSamples(recs).samples.filter(s => s.stage === 'ff');
+  const smin = an.fit.smin;
+  const rows = d.map(s => ({ s, Kff: kff(s), sB: ffSigmaB(an, s, nAssigned), sF: s.TS, cond: s.K.toPrecision(3) + '|' + s.ffrpm + '|' + s.tF + '|' + s.Np }));
+  out.rows = rows;
+  if (rows.length < 3) { add('F1', 'Quantité de données', 'bad', rows.length + ' échantillon(s) feed frame.', 'complete', 'Au moins 2 niveaux de K × 3 vitesses de palettes (≥ 2 répétitions).'); out.verdict = verdictOf(out.checks); return out; }
+  const conds = new Map(); rows.forEach(r => { if (!conds.has(r.cond)) conds.set(r.cond, []); conds.get(r.cond).push(r); });
+  const nK = new Set(rows.map(r => r.s.K.toPrecision(3))).size, nKff = new Set(rows.map(r => r.Kff.toPrecision(3))).size;
+  out.conds = [...conds.values()];
+  add('F1', 'Plan d’expériences', conds.size >= 6 && nK >= 2 && nKff >= 3 ? 'ok' : conds.size >= 3 && nKff >= 2 ? 'warn' : 'bad',
+    conds.size + ' condition(s), ' + nK + ' valeur(s) de K au mélange, ' + nKff + ' valeur(s) de K_FF (objectif : ≥ 2 K × 3 vitesses).', 'complete', conds.size >= 6 && nK >= 2 && nKff >= 3 ? '' : 'Compléter le plan : au moins 2 K × 3 vitesses de palettes, avec K_FF suffisamment étalé.');
+  const nrep = [...conds.values()].filter(c => c.length >= 2).length;
+  let sd = NaN;
+  if (nrep) { let ss = 0, df = 0; for (const c of conds.values()) if (c.length >= 2) { const m = mean(c.map(r => r.sF)); ss += sum(c.map(r => (r.sF - m) ** 2)); df += c.length - 1; } sd = Math.sqrt(ss / df); out.sd = sd; out.sdDf = df; }
+  add('F2', 'Répétabilité', nrep >= Math.ceil(conds.size / 2) ? 'ok' : nrep ? 'warn' : 'warn', nrep ? nrep + ' condition(s) répétée(s), écart-type ' + sd.toFixed(3) + ' MPa.' : 'Aucune condition répétée.', 'complete', nrep >= Math.ceil(conds.size / 2) ? '' : 'Répéter au moins la moitié des conditions.');
+  // diagnostic ratio
+  const usable = rows.filter(r => r.sB - smin > 0);
+  const ratios = usable.map(r => (r.sF - smin) / (r.sB - smin));
+  const nLow = ratios.filter(v => v < 0.03).length, nHigh = ratios.filter(v => v > 1.1).length;
+  add('F3', 'Information disponible', (nLow + nHigh) / Math.max(1, usable.length) > 0.4 ? 'warn' : 'ok',
+    nLow + ' point(s) déjà au plateau (σF ≈ σmin) et ' + nHigh + ' point(s) supérieur(s) à σB : peu informatifs pour λFF.', 'complete', (nLow + nHigh) / Math.max(1, usable.length) > 0.4 ? 'Utiliser des mélanges à K faible, où l’écart σB − σmin est grand.' : '');
+  // ajustement 1D de lambda
+  const cost = ll => { const l = Math.exp(ll); let sse = 0; for (const r of rows) { const e = r.sF - (smin + (r.sB - smin) * Math.exp(-l * r.Kff)); sse += e * e; } return sse; };
+  const kmax = Math.max(...rows.map(r => r.Kff));
+  let a = Math.log(1e-4 / kmax), b = Math.log(1e3 / kmax), bi = a, bc = Infinity;
+  for (let i = 0; i <= 300; i++) { const v = a + (b - a) * i / 300, c = cost(v); if (c < bc) { bc = c; bi = v; } }
+  a = bi - (b - a) / 300; b = bi + (b - a) / 300 * 1; const gr = 0.6180339887;
+  let c1 = b - gr * (b - a), c2 = a + gr * (b - a), f1 = cost(c1), f2 = cost(c2);
+  for (let k = 0; k < 60; k++) { if (f1 < f2) { b = c2; c2 = c1; f2 = f1; c1 = b - gr * (b - a); f1 = cost(c1); } else { a = c1; c1 = c2; f1 = f2; c2 = a + gr * (b - a); f2 = cost(c2); } }
+  const lam = Math.exp((a + b) / 2), sse = cost((a + b) / 2), n = rows.length;
+  let JJ = 0; rows.forEach(r => { const j = -(r.sB - smin) * r.Kff * Math.exp(-lam * r.Kff); JJ += j * j; });
+  const s = Math.sqrt(sse / Math.max(n - 1, 1)), se = s / Math.sqrt(JJ);
+  out.lam = lam; out.lamSe = se; out.rmse = Math.sqrt(sse / n); out.s = s; out.smin = smin;
+  const rse = 100 * se / lam; out.rse = rse;
+  add('F4', 'Incertitude sur λFF', rse <= crit.ffSeWarn ? 'ok' : rse <= crit.ffSeBad ? 'warn' : 'bad', 'λFF = ' + lam.toExponential(2) + ' m⁻¹, erreur standard relative ' + rse.toFixed(0) + ' %.', 'complete', rse <= crit.ffSeWarn ? '' : 'Étendre la plage de K_FF (vitesses, temps de séjour) et répéter.');
+  // homogénéité de lambda par condition
+  const lc = [];
+  for (const c of conds.values()) { const sb = c[0].sB, mf = mean(c.map(r => r.sF)), ratio = (mf - smin) / (sb - smin); if (sb - smin > 0 && ratio > 0.05 && ratio < 0.98) lc.push({ cond: c, lam: -Math.log(ratio) / c[0].Kff, Kff: c[0].Kff, K: c[0].s.K }); }
+  out.lamByCond = lc;
+  if (lc.length >= 3) {
+    const cv = 100 * Math.sqrt(sum(lc.map(v => (v.lam - mean(lc.map(w => w.lam))) ** 2)) / (lc.length - 1)) / mean(lc.map(v => v.lam)); out.lamCv = cv;
+    add('F5', 'Un seul λFF pour toutes les conditions', cv <= crit.ffLamCvWarn ? 'ok' : cv <= crit.ffLamCvBad ? 'warn' : 'bad', 'dispersion de λFF entre conditions : CV = ' + cv.toFixed(0) + ' % (' + lc.length + ' conditions informatives).', 'redo', cv <= crit.ffLamCvWarn ? '' : 'L’hypothèse d’un λFF unique n’est pas soutenue : refaire les conditions extrêmes ou limiter le domaine d’usage.');
+  } else add('F5', 'Un seul λFF pour toutes les conditions', 'info', 'Moins de 3 conditions informatives : hypothèse non testable.');
+  // validation croisée par condition
+  const loco = [];
+  for (const [key, c] of conds) {
+    const keep = rows.filter(r => r.cond !== key);
+    if (keep.length < 2) continue;
+    const cst = ll => { const l = Math.exp(ll); return sum(keep.map(r => (r.sF - (smin + (r.sB - smin) * Math.exp(-l * r.Kff))) ** 2)); };
+    let lo = Math.log(1e-4 / kmax), hi = Math.log(1e3 / kmax), bb = lo, bcc = Infinity;
+    for (let i = 0; i <= 300; i++) { const v = lo + (hi - lo) * i / 300, cc = cst(v); if (cc < bcc) { bcc = cc; bb = v; } }
+    const l = Math.exp(bb);
+    c.forEach(r => loco.push({ meas: r.sF, pred: smin + (r.sB - smin) * Math.exp(-l * r.Kff), Kff: r.Kff, id: r.s.id }));
+  }
+  out.loco = loco; out.locoM = metrics(loco);
+  out.verdict = verdictOf(out.checks);
+  return out;
+}
+const predFF = (an, ff, K, rpm, rp, tF, Np, nAssigned) => { const Kf = 2 * Math.PI * rp * rpm / 60 * tF * Np; const sB = predKM(an.fit, K); return an.fit.smin + (sB - an.fit.smin) * Math.exp(-ff.lam * Kf); };
+function rpmMax(an, ff, K, tsMin, rp, tF, Np) {
+  const sB = predKM(an.fit, K), smin = an.fit.smin;
+  if (!(tsMin > smin && tsMin < sB)) return tsMin >= sB ? 0 : Infinity;
+  const Kf = -Math.log((tsMin - smin) / (sB - smin)) / ff.lam;
+  return Kf * 60 / (2 * Math.PI * rp * tF * Np);
+}
+
+/* ---------- groupes ---------- */
+function groupsOf(recs) {
+  const m = new Map();
+  for (const r of recs) { if (!m.has(r.group)) m.set(r.group, { name: r.group, form: r.form, lub: r.lub, calib: 0, valid: 0 }); m.get(r.group)[r.role]++; }
+  return [...m.values()];
+}
+
+/* ---------- jeux d'exemple (fictifs) ---------- */
+function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function genExample(kind) {
+  const R0 = rng(kind === 'complet' ? 42 : kind === 'completer' ? 7 : 99);
+  const gauss = () => Math.sqrt(-2 * Math.log(R0() + 1e-12)) * Math.cos(2 * Math.PI * R0());
+  const COLS = ['id', 'formulation', 'lubricant_pct', 'stage', 'blender', 'blender_type', 'role', 'V_cm3', 'H', 'N_rpm', 't_min', 'R_rev', 'radius_m', 'porosity', 'TS_MPa', 'blend_K', 'ff_rpm', 'rp_m', 'tF_s', 'Np'];
+  const rows = [];
+  const push = o => rows.push(COLS.map(c => (o[c] === undefined ? '' : o[c])).join(','));
+  const km = (x, P) => P.smin + (P.smax - P.smin) * Math.exp(-P.g * x);
+  const F1 = { smax: 4.6, smin: 1.4, g: 0.0025 }, F2 = { smax: 3.9, smin: 2.2, g: 0.0011 }, F1b = { smax: 4.2, smin: 1.0, g: 0.0042 };
+  const prof = (id, base, P, x, sig) => { const b = 8.5, ts = km(x, P); for (const e of [0.10, 0.13, 0.17, 0.20]) push({ ...base, id, porosity: e, TS_MPa: (ts * Math.exp(b * (0.15 - e)) * Math.exp(gauss() * 0.05)).toFixed(3) }); };
+  const bin = { formulation: 'F1 MCC-lactose', lubricant_pct: 1, stage: 'blend', blender: 'bin_1L', role: 'calib', V_cm3: 1000, H: 0.5, N_rpm: 20, radius_m: 0.16 };
+  if (kind === 'complet') {
+    [0, 10, 20, 40, 80, 160, 320, 640].forEach(R => ['a', 'b'].forEach(rp => prof('L' + R + rp, { ...bin, R_rev: R }, F1, 5 * R)));
+    const mini = { ...bin, blender: 'mini_blender', V_cm3: 1000, H: 0.2, radius_m: 0.12 };
+    const plan = { 100: [0.25, 0.5, 1, 2, 4], 200: [0.1, 0.25, 0.5, 1, 2], 300: [0.05, 0.1, 0.25, 0.5, 1] };
+    for (const rpm in plan) plan[rpm].forEach(t => { const R = rpm * t, Fr = Math.pow(2 * Math.PI * rpm / 60, 2) * 0.12 / G; push({ ...mini, id: 'M' + rpm + '-' + t, N_rpm: rpm, t_min: t, TS_MPa: (km(2 * R * Math.sqrt(Fr), F1) + gauss() * 0.075).toFixed(3) }); });
+    const prod = { ...bin, blender: 'prod_100L', role: 'valid', V_cm3: 100000, H: 0.5, N_rpm: 15, radius_m: 0.5 };
+    [5, 12, 25, 50, 100].forEach(R => push({ ...prod, id: 'P' + R, R_rev: R, TS_MPa: (km(23.2079 * R, F1) + gauss() * 0.075).toFixed(3) }));
+    [0, 10, 20, 40, 80, 160, 320, 640].forEach(R => ['a', 'b'].forEach(rp => push({ ...bin, formulation: 'F2 DCP', id: 'D' + R + rp, R_rev: R, TS_MPa: (km(5 * R, F2) + gauss() * 0.075).toFixed(3) })));
+    [0, 20, 80, 160, 320, 640].forEach(R => push({ ...bin, role: 'valid', lubricant_pct: 2, id: 'X' + R, R_rev: R, TS_MPa: (km(5 * R, F1b) + gauss() * 0.075).toFixed(3) }));
+    const ff = { formulation: 'F1 MCC-lactose', lubricant_pct: 1, stage: 'ff', blender: 'bin_1L', role: 'calib', rp_m: 0.05, tF_s: 20, Np: 10 };
+    const kf = r => 2 * Math.PI * 0.05 * r / 60 * 20 * 10, lam = 0.02;
+    const ffts = (K, r) => (F1.smin + (km(K, F1) - F1.smin) * Math.exp(-lam * kf(r)) + gauss() * 0.08).toFixed(3);
+    [[100, 20], [100, 50], [100, 80], [300, 20], [300, 50], [300, 80], [50, 50], [200, 50], [800, 50]].forEach(([K, r]) => [1, 2].forEach(j => push({ ...ff, id: 'FF' + K + '-' + r + '-' + j, blend_K: K, ff_rpm: r, TS_MPa: ffts(K, r) })));
+    [[150, 35], [100, 65]].forEach(([K, r]) => push({ ...ff, role: 'valid', id: 'FFV' + K + '-' + r, blend_K: K, ff_rpm: r, TS_MPa: ffts(K, r) }));
+  } else if (kind === 'completer') {
+    [0, 10, 20, 40, 80].forEach(R => push({ ...bin, id: 'L' + R, R_rev: R, TS_MPa: (km(5 * R, F1) + gauss() * 0.08).toFixed(3) }));
+  } else {
+    [0, 10, 20, 40, 80, 160, 320, 640].forEach(R => ['a', 'b'].forEach(rp => {
+      let ts = km(5 * R, F1) + gauss() * 0.22;
+      if (R === 640 && rp === 'a') ts = 3.1; if (R === 160 && rp === 'b') ts = 4.9; if (R === 80 && rp === 'a') ts += 0.8;
+      push({ ...bin, id: 'L' + R + rp, R_rev: R, TS_MPa: Math.max(ts, 0.3).toFixed(3) });
+    }));
+  }
+  return COLS.join(',') + '\n' + rows.join('\n') + '\n';
+}
+const TEMPLATE = genExample('completer');
+
+if (false) module.exports = { CRIT, parseTable, autoMap, buildRecords, deriveSamples, analyzeBlend, analyzeFF, looByLevel, metrics, externalBlend, verdictValidation, predKM, predCI, invKM, groupsOf, genExample, fitExp, fitStats, predFF, rpmMax, frFactor, levelKey, kff, FIELDS, tq, mean, sum, fin };
+
+</script>
+<script>
+/* ===== Interface ===== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const f = (v, d = 2) => fin(v) ? v.toFixed(d).replace('.', ',').replace('-', '−') : '–';
+const STEPS = [['donnees', 'Données'], ['evaluation', 'Évaluation'], ['calibration', 'Calibration'], ['validation', 'Validation'], ['utilisation', 'Utilisation'], ['rapport', 'Rapport']];
+const RANK = { ok: 0, caveat: 1, complete: 2, redo: 3 };
+const VTXT = { ok: 'Exploitable', caveat: 'Exploitable avec réserves', complete: 'À compléter', redo: 'À refaire' };
+const S = { raw: '', name: '', tbl: null, map: null, recs: [], issues: [], groups: [], group: null, vgroup: null, crit: Object.assign({}, CRIT), step: 'donnees', tol: null, kref: null, an: null, ff: null, gAn: {}, u: null, msg: '', loadErr: '' };
+let dl = null;
+
+/* ---------- graphiques SVG ---------- */
+let chartId = 0;
+function niceTicks(lo, hi, n = 6) {
+  const span = hi - lo, st0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(st0))), nr = st0 / mag;
+  const st = (nr < 1.5 ? 1 : nr < 3 ? 2 : nr < 7 ? 5 : 10) * mag, t = [];
+  for (let v = Math.ceil(lo / st - 1e-9) * st; v <= hi + 1e-9; v += st) t.push(+v.toPrecision(12));
+  return t;
+}
+function chart(o) {
+  const W = o.w || 600, H = o.h || 320, m = { l: 54, r: 14, t: 12, b: 44 }, iw = W - m.l - m.r, ih = H - m.t - m.b, id = 'cl' + (++chartId);
+  const [x0, x1] = o.xlim, [y0, y1] = o.ylim, X = v => m.l + (v - x0) / (x1 - x0) * iw, Y = v => m.t + ih - (v - y0) / (y1 - y0) * ih;
+  let s = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${esc(o.alt || 'graphique')}"><defs><clipPath id="${id}"><rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}"/></clipPath></defs>`;
+  const decOf = a => { const st = a.length > 1 ? Math.abs(a[1] - a[0]) : 1; return st >= 1 ? 0 : Math.min(4, Math.ceil(-Math.log10(st) - 1e-9)); };
+  const yt = niceTicks(y0, y1, 5), xt = niceTicks(x0, x1, 6), yd = decOf(yt), xd = decOf(xt);
+  for (const t of yt) s += `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${Y(t)}" y2="${Y(t)}"/><text class="tick" x="${m.l - 6}" y="${Y(t) + 3.5}" text-anchor="end">${f(t, yd)}</text>`;
+  for (const t of xt) s += `<line class="grid" x1="${X(t)}" x2="${X(t)}" y1="${m.t}" y2="${m.t + ih}"/><text class="tick" x="${X(t)}" y="${m.t + ih + 15}" text-anchor="middle">${Math.abs(t) >= 10000 ? t / 1000 + ' k' : f(t, xd)}</text>`;
+  s += `<g clip-path="url(#${id})">`;
+  for (const q of o.series) {
+    const cl = `var(--${q.c || 'c1'})`;
+    if (q.t === 'span') s += `<rect x="${X(Math.max(q.x0, x0))}" y="${m.t}" width="${Math.max(0, X(Math.min(q.x1, x1)) - X(Math.max(q.x0, x0)))}" height="${ih}" style="fill:${cl}" opacity="${q.op || .1}"/>` + (q.label && X(Math.min(q.x1, x1)) - X(Math.max(q.x0, x0)) > 70 ? `<text class="zone" x="${X(Math.max(q.x0, x0)) + 4}" y="${m.t + 12}">${esc(q.label)}</text>` : '');
+    else if (q.t === 'band') { const up = q.x.map((v, i) => `${X(v)},${Y(q.hi[i])}`), dn = q.x.map((v, i) => `${X(v)},${Y(q.lo[i])}`).reverse(); s += `<polygon points="${up.concat(dn).join(' ')}" style="fill:${cl}" opacity=".18"/>`; }
+    else if (q.t === 'line') s += `<polyline fill="none" style="stroke:${cl}" stroke-width="${q.w || 2}" ${q.dash ? 'stroke-dasharray="5 4"' : ''} points="${q.x.map((v, i) => `${X(v)},${Y(q.y[i])}`).join(' ')}"/>`;
+    else if (q.t === 'h') s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(q.y)}" y2="${Y(q.y)}" style="stroke:${cl}" stroke-dasharray="4 4"/>` + (q.label ? `<text class="zone" style="fill:${cl}" x="${W - m.r - 4}" y="${Y(q.y) - 4}" text-anchor="end">${esc(q.label)}</text>` : '');
+    else if (q.t === 'v') s += `<line y1="${m.t}" y2="${m.t + ih}" x1="${X(q.x)}" x2="${X(q.x)}" style="stroke:${cl}" stroke-dasharray="${q.dash || '4 4'}"/>` + (q.label ? `<text class="zone" style="fill:${cl}" x="${X(q.x) + 3}" y="${m.t + ih - 4}">${esc(q.label)}</text>` : '');
+    else if (q.t === 'pts') q.x.forEach((v, i) => {
+      if (!fin(q.y[i])) return; const cx = X(v), cy = Y(q.y[i]), r = q.r || 3.6;
+      if (q.e) s += `<line x1="${cx}" x2="${cx}" y1="${Y(q.y[i] - q.e)}" y2="${Y(q.y[i] + q.e)}" style="stroke:${cl}" stroke-width="1"/>`;
+      if (q.shape === 's') s += `<rect x="${cx - r}" y="${cy - r}" width="${2 * r}" height="${2 * r}" style="fill:${q.hollow ? 'none' : cl};stroke:${cl}" stroke-width="1.4"/>`;
+      else if (q.shape === 'd') s += `<path d="M${cx},${cy - r - 1}L${cx + r + 1},${cy}L${cx},${cy + r + 1}L${cx - r - 1},${cy}Z" style="fill:${q.hollow ? 'none' : cl};stroke:${cl}" stroke-width="1.4"/>`;
+      else s += `<circle cx="${cx}" cy="${cy}" r="${r}" style="fill:${q.hollow ? 'none' : cl};stroke:${cl}" stroke-width="1.4"/>`;
+    });
+  }
+  s += `</g><line class="axis" x1="${m.l}" x2="${m.l}" y1="${m.t}" y2="${m.t + ih}"/><line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${m.t + ih}" y2="${m.t + ih}"/>`;
+  s += `<text class="alabel" x="${m.l + iw / 2}" y="${H - 6}" text-anchor="middle">${esc(o.xl || '')}</text><text class="alabel" transform="translate(13 ${m.t + ih / 2}) rotate(-90)" text-anchor="middle">${esc(o.yl || '')}</text></svg>`;
+  const leg = (o.legend || []).map(l => `<span class="lg"><i class="sw ${l.shape || 'o'}" style="--sc:var(--${l.c})"></i>${esc(l.label)}</span>`).join('');
+  return `<figure class="fig">${s}${leg ? `<figcaption class="legend">${leg}</figcaption>` : ''}</figure>`;
+}
+const BCOL = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'];
+function blenderColors(samples) { const m = {}; let i = 0; for (const s of samples) if (!(s.blender in m)) m[s.blender] = BCOL[i++ % 6]; return m; }
+function curveX(xmax, n = 160) { return Array.from({ length: n + 1 }, (_, i) => xmax * i / n); }
+
+/* ---------- état et calculs ---------- */
+function load(text, name) {
+  S.loadErr = '';
+  const t = parseTable(text);
+  if (!t) { S.loadErr = 'Le fichier ne contient pas d’en-tête et de lignes de données.'; render(); return; }
+  S.raw = text; S.name = name; S.tbl = t; S.map = autoMap(t.header); rebuild(); S.step = 'donnees'; render();
+}
+function rebuild() {
+  const b = buildRecords(S.tbl, S.map); S.recs = b.recs; S.issues = b.issues; S.groups = groupsOf(S.recs);
+  const cand = S.groups.filter(g => g.calib > 0).sort((a, b) => b.calib - a.calib);
+  if (!S.group || !S.groups.some(g => g.name === S.group)) S.group = cand.length ? cand[0].name : null;
+  S.vgroup = null; S.tol = null; S.kref = null; S.u = null; analyze();
+}
+const calibRecs = g => S.recs.filter(r => r.group === g && r.role === 'calib');
+function analyze() {
+  S.an = S.ff = null; S.gAn = {};
+  if (!S.group) return;
+  const cr = calibRecs(S.group), bl = cr.filter(r => r.stage === 'blend');
+  S.an = analyzeBlend(bl, 0.5, S.crit);
+  const ffr = cr.filter(r => r.stage === 'ff');
+  if (ffr.length) S.ff = analyzeFF(ffr, S.an, 0.5, S.crit);
+  for (const g of S.groups) { const r = calibRecs(g.name).filter(x => x.stage === 'blend'); if (r.length >= 4) S.gAn[g.name] = analyzeBlend(r, 0.5, S.crit); }
+}
+const okFit = () => S.an && S.an.fit && S.an.stats;
+function overall() {
+  const vs = [S.an && S.an.verdict, S.ff && S.ff.verdict].filter(Boolean);
+  if (!vs.length) return null; return vs.reduce((a, b) => RANK[b.code] > RANK[a.code] ? b : a);
+}
+function noise() { return S.an && fin(S.an.noise) ? S.an.noise : NaN; }
+function tolerance() { if (fin(S.tol)) return S.tol; const n = noise(); return fin(n) ? Math.max(0.05, Math.round(2 * n * 100) / 100) : 0.15; }
+
+/* ---------- briques HTML ---------- */
+const pill = (lv) => `<span class="pill ${lv}">${{ ok: 'OK', warn: 'Réserve', bad: 'Bloquant', info: 'Info' }[lv]}</span>`;
+function banner(code, title, text) { return `<div class="banner ${code}"><div class="bt">${esc(title)}</div><div class="bx">${text}</div></div>`; }
+function checksTable(checks) {
+  return `<div class="tablewrap"><table class="checks"><thead><tr><th>Contrôle</th><th>État</th><th>Constat</th><th>Action</th></tr></thead><tbody>` +
+    checks.map(c => `<tr class="lv-${c.level}"><td>${esc(c.title)}</td><td>${pill(c.level)}</td><td>${esc(c.msg)}</td><td>${esc(c.action || '')}</td></tr>`).join('') + `</tbody></table></div>`;
+}
+function table(head, rows, cls = '') { return `<div class="tablewrap"><table class="${cls}"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`; }
+function groupSelect(id, val, opts) { return `<select id="${id}" data-bind="${id}">${opts.map(o => `<option value="${esc(o)}" ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`; }
+const noData = '<p class="empty">Chargez d’abord des données dans l’étape 1.</p>';
+const noModel = '<p class="empty">Aucun modèle de mélange ajusté pour ce groupe : voir l’étape « Évaluation ».</p>';
+
+/* ---------- étape 1 : données ---------- */
+function viewData() {
+  const hdr = S.tbl ? S.tbl.header : [];
+  let h = `<section class="card"><h2>Importer des données de laboratoire</h2>
+  <p class="lead">Un fichier CSV (séparateur virgule, point-virgule ou tabulation), une ligne par comprimé ou par lot. L’appli reconnaît les noms de colonnes usuels et calcule K, Fr et K_FF. Tout reste dans votre navigateur.</p>
+  <div class="row">
+    <label class="btn primary" for="file">Choisir un fichier CSV</label><input id="file" type="file" accept=".csv,.tsv,.txt" hidden>
+    <button class="btn" data-act="example" data-k="complet">Exemple complet (fictif)</button>
+    <button class="btn" data-act="example" data-k="completer">Exemple à compléter</button>
+    <button class="btn" data-act="example" data-k="refaire">Exemple à refaire</button>
+  </div>
+  <div id="drop" class="drop">ou déposez le fichier ici, ou collez le contenu :</div>
+  <textarea id="paste" rows="3" placeholder="id,formulation,lubricant_pct,stage,blender,... (collez ici puis cliquez sur Analyser)" spellcheck="false"></textarea>
+  <div class="row"><button class="btn" data-act="paste">Analyser le texte collé</button>
+  <button class="btn ghost" data-act="tplcopy">Copier un modèle de fichier</button>${dl ? '<button class="btn ghost" data-act="tpldl">Télécharger le modèle (.csv)</button>' : ''}</div>
+  <div id="flash" class="flash" role="status">${esc(S.msg)}</div>
+  ${S.loadErr ? `<p class="err">${esc(S.loadErr)}</p>` : ''}
+  <details class="fmt"><summary>Format attendu des colonnes</summary>
+  ${table(['Colonne', 'Rôle', 'Obligatoire'], [
+    ['<code>TS_MPa</code>', 'TS mesurée (MPa). Avec <code>porosity</code> sur plusieurs lignes d’un même <code>id</code> : profil TS–porosité, TS lue à ε = 0,15.', 'oui'],
+    ['<code>V_cm3</code>, <code>H</code>, <code>N_rpm</code>, <code>t_min</code> (ou <code>R_rev</code>)', 'Volume, headspace, vitesse et temps (ou nombre de tours) : K = V<sup>1/3</sup>·H·R.', 'oui (étape mélange)'],
+    ['<code>radius_m</code>', 'Rayon du mélangeur : calcule Fr (mélange haute intensité si Fr &gt; 1).', 'non'],
+    ['<code>formulation</code>, <code>lubricant_pct</code>', 'Définissent le groupe : un modèle est ajusté par groupe.', 'recommandé'],
+    ['<code>role</code>', '<code>calib</code> (défaut) ou <code>valid</code> : lots réservés à la validation externe.', 'recommandé'],
+    ['<code>stage</code> = <code>ff</code> + <code>blend_K</code>, <code>ff_rpm</code>, <code>rp_m</code>, <code>tF_s</code>, <code>Np</code>', 'Lignes feed frame : TS après passage, K du mélange et réglages du feed frame.', 'pour le feed frame'],
+    ['<code>blender</code>, <code>blender_type</code>', 'Nom du mélangeur ; « turbula » applique le facteur 1,5 sur V<sup>1/3</sup>.', 'non'],
+    ['<code>id</code>', 'Identifiant d’échantillon (repérage des points à refaire).', 'recommandé']])}</details></section>`;
+  if (!S.tbl) return h + '</section>';
+  h += `<section class="card"><h2>Lecture du fichier <span class="muted">${esc(S.name)}</span></h2>
+  <div class="stats"><div><b>${S.recs.length}</b><span>lignes valides</span></div><div><b>${S.issues.length}</b><span>lignes ignorées</span></div><div><b>${S.groups.length}</b><span>groupe(s)</span></div><div><b>${S.recs.filter(r => r.stage === 'ff').length}</b><span>lignes feed frame</span></div></div>`;
+  if (S.issues.length) h += `<details><summary>${S.issues.length} ligne(s) ignorée(s)</summary><ul class="small">${S.issues.slice(0, 40).map(i => `<li>ligne ${i.line} : ${esc(i.msg)}</li>`).join('')}</ul></details>`;
+  h += `<h3>Groupe à analyser</h3><p class="small">Un modèle est ajusté par formulation et concentration de lubrifiant. Les lots <code>valid</code> d’un autre groupe servent à tester le transfert (étape 4).</p>
+  ${table(['Groupe', 'Lignes calibration', 'Lignes validation', 'Analyse'], S.groups.map(g => [esc(g.name), g.calib, g.valid, g.calib > 0 ? `<label class="radio"><input type="radio" name="grp" data-bind="grp" value="${esc(g.name)}" ${g.name === S.group ? 'checked' : ''}> analyser</label>` : '<span class="muted">validation seulement</span>']))}
+  <details><summary>Correspondance des colonnes (modifiable)</summary><div class="mapgrid">${FIELDS.map(([k, lab]) => `<label>${esc(lab)}<select data-bind="map" data-f="${k}"><option value="-1">— non utilisée —</option>${hdr.map((c, i) => `<option value="${i}" ${S.map[k] === i ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`).join('')}</div></details>
+  <h3>Aperçu</h3>${table(hdr.map(esc), S.tbl.rows.slice(0, 8).map(r => r.map(esc)), 'small')}</section>`;
+  if (S.an && S.an.samples && S.an.samples.length) {
+    const bc = blenderColors(S.an.samples);
+    h += `<section class="card"><h2>Coup d’œil : TS en fonction de K</h2>` + chart({ xl: 'K effectif (K·Fr^n si Fr > 1)', yl: 'TS à ε = 0,15 (MPa)', xlim: [0, Math.max(...S.an.samples.map(s => s.x)) * 1.05], ylim: [0, Math.max(...S.an.samples.map(s => s.TS)) * 1.1],
+      series: Object.keys(bc).map(b => ({ t: 'pts', c: bc[b], x: S.an.samples.filter(s => s.blender === b).map(s => s.x), y: S.an.samples.filter(s => s.blender === b).map(s => s.TS) })), legend: Object.keys(bc).map(b => ({ c: bc[b], label: b })), alt: 'TS selon K' }) + '</section>';
+  }
+  return h;
+}
+
+/* ---------- étape 2 : évaluation ---------- */
+const CRITF = [['minLevels', 'Niveaux de K minimum', 1], ['cvWarn', 'CV répétabilité : réserve (%)', 1], ['cvBad', 'CV répétabilité : refaire (%)', 1], ['snrWarn', 'Signal/bruit minimum', 1], ['lofWarn', 'Écart résiduel / répétabilité maximum', 0.1], ['seGammaWarn', 'Erreur relative de γ : réserve (%)', 1], ['zOut', 'Seuil de valeur aberrante (écarts-types)', 0.1]];
+function viewEval() {
+  const an = S.an; if (!an) return noData;
+  const ov = overall();
+  const msg = { ok: 'Les données permettent de calibrer le modèle : passez à la calibration.', caveat: 'Le modèle peut être calibré, mais gardez les réserves ci-dessous en tête au moment de l’utiliser.', complete: 'Ne refaites pas les lots existants : ajoutez les mesures manquantes listées ci-dessous, puis réimportez le fichier.', redo: 'La qualité des mesures est insuffisante : refaites (ou re-mesurez) les points et lots signalés avant d’exploiter le modèle.' }[ov.code];
+  const deci = { ok: 'Décision : la manip n’a pas à être refaite.', caveat: 'Décision : la manip n’a pas à être refaite, des vérifications sont conseillées.', complete: 'Décision : compléter la manip.', redo: 'Décision : refaire la manip.' }[ov.code];
+  let h = banner(ov.code, `${VTXT[ov.code]}`, `<b>${deci}</b> ${msg}`);
+  const todo = [...an.checks, ...(S.ff ? S.ff.checks : [])].filter(c => c.level !== 'ok' && c.level !== 'info' && c.action).sort((a, b) => (b.level === 'bad') - (a.level === 'bad'));
+  if (todo.length) h += `<section class="card"><h2>À faire</h2><ol class="todo">${todo.map(c => `<li class="lv-${c.level}"><b>${esc(c.title)}.</b> ${esc(c.action)}</li>`).join('')}</ol></section>`;
+  h += `<section class="card"><h2>Contrôles sur les mesures de mélange <span class="vtag ${an.verdict.code}">${esc(an.verdict.label)}</span></h2>${checksTable(an.checks)}`;
+  if (an.excluded.length) h += `<details><summary>${an.excluded.length} ligne(s) exclue(s) du calcul</summary><ul class="small">${an.excluded.map(e => `<li>ligne ${e.line} : ${esc(e.msg)}</li>`).join('')}</ul></details>`;
+  h += '</section>';
+  if (an.fit && an.samples) {
+    const bc = blenderColors(an.samples), xmax = Math.max(...an.samples.map(s => s.x), 4 / an.fit.g) * 1.04, g = an.fit.g, cx = curveX(xmax);
+    const sg = an.suggest ? an.suggest.x.filter(x => x <= xmax) : [];
+    h += `<section class="card"><h2>Couverture de la courbe</h2><p class="small">Les trois zones doivent contenir des mesures : le départ (σmax), la décroissance (γ) et le plateau (σmin). Les traits orange proposent les K à ajouter.</p>` +
+      chart({ xl: 'K effectif', yl: 'TS à ε = 0,15 (MPa)', xlim: [0, xmax], ylim: [0, Math.max(...an.samples.map(s => s.TS), an.fit.smax) * 1.12], alt: 'Couverture des zones',
+        series: [{ t: 'span', x0: 0, x1: 0.15 / g, c: 'c3', label: 'départ', op: .16 }, { t: 'span', x0: 0.3 / g, x1: 2.5 / g, c: 'c1', label: 'décroissance', op: .1 }, { t: 'span', x0: 3 / g, x1: xmax, c: 'c3', label: 'plateau', op: .12 },
+          { t: 'line', c: 'c1', x: cx, y: cx.map(v => predKM(an.fit, v)), w: 1.6 }, ...sg.map(x => ({ t: 'v', x, c: 'c2' })),
+          ...Object.keys(bc).map(b => ({ t: 'pts', c: bc[b], x: an.samples.filter(s => s.blender === b).map(s => s.x), y: an.samples.filter(s => s.blender === b).map(s => s.TS) })),
+          { t: 'pts', c: 'c4', hollow: true, r: 7, x: an.outliers.map(s => s.x), y: an.outliers.map(s => s.TS) }],
+        legend: [...Object.keys(bc).map(b => ({ c: bc[b], label: b })), { c: 'c4', label: 'valeur aberrante', shape: 'o' }, { c: 'c2', label: 'K à ajouter', shape: 's' }] }) + '</section>';
+    if (an.suggest && an.suggest.x.length && ['complete', 'caveat'].includes(an.verdict.code)) {
+      h += `<section class="card"><h2>Niveaux à ajouter</h2><p class="small">Valeurs déduites du γ actuel (estimation provisoire si le plateau manque). Chaque niveau est à mesurer en double.</p>` +
+        table(['Mélangeur', 'K par tour', ...an.suggest.x.map(x => 'K ≈ ' + Math.round(x))], an.suggest.perBlender.map(p => [esc(p.blender), f(p.kpr, 2), ...p.R.map(r => 'R ≈ ' + Math.round(r) + (fin(p.N) && p.N > 0 ? ` (${f(r / p.N, 1)} min)` : ''))])) + '</section>';
+    }
+  }
+  if (S.ff) h += `<section class="card"><h2>Contrôles sur le feed frame <span class="vtag ${S.ff.verdict.code}">${esc(S.ff.verdict.label)}</span></h2>${checksTable(S.ff.checks)}</section>`;
+  else h += `<section class="card"><h2>Feed frame</h2><p class="small">Aucune ligne <code>stage = ff</code> dans ce groupe : le modèle feed frame n’est pas évalué.</p></section>`;
+  h += `<details class="card crit"><summary>Critères d’évaluation (modifiables)</summary><div class="critgrid">${CRITF.map(([k, lab, st]) => `<label>${esc(lab)}<input type="number" step="${st}" value="${S.crit[k]}" data-bind="crit" data-k="${k}"></label>`).join('')}</div><p class="small">Ces seuils sont des propositions de travail à faire valider par votre équipe ; ils pilotent le verdict.</p></details>`;
+  return h;
+}
+
+/* ---------- étape 3 : calibration ---------- */
+function paramRow(name, v, se, df, d = 3, extra = '') { const t = tq(df); return [name, f(v, d), fin(se) ? '± ' + f(se, d) : '–', fin(se) && fin(t) ? `[${f(v - t * se, d)} ; ${f(v + t * se, d)}]` : '–', extra]; }
+function viewCalib() {
+  const an = S.an; if (!an) return noData; if (!okFit()) return noModel;
+  const p = an.fit, st = an.stats, df = st.df, beta = (p.smax - p.smin) / p.smax;
+  const vb = Math.pow(p.smin / (p.smax * p.smax), 2) * st.cov[0][0] + Math.pow(1 / p.smax, 2) * st.cov[1][1] - 2 * (p.smin / (p.smax ** 3)) * st.cov[0][1], seB = Math.sqrt(Math.max(vb, 0));
+  let h = `<section class="card"><h2>Modèle de mélange (Kushner–Moore) <span class="vtag ${an.verdict.code}">${esc(an.verdict.label)}</span></h2>
+  <p class="eq">σ(K) = σmin + (σmax − σmin)·exp(−γ·K<sub>eff</sub>), avec K<sub>eff</sub> = V<sup>1/3</sup>·H·R · Fr<sup>n</sup> (n = ½ si Fr &gt; 1, sinon 0)</p>
+  ${table(['Paramètre', 'Valeur', 'Erreur standard', 'IC 95 %', 'Commentaire'], [
+    paramRow('σmax (MPa)', p.smax, st.se[0], df, 3, 'TS sans mélange'), paramRow('σmin (MPa)', p.smin, st.se[1], df, 3, 'plateau'), paramRow('γ', p.g, st.se[2], df, 5, 'vitesse de perte de TS'),
+    ['β = (σmax − σmin)/σmax', f(beta, 3), '± ' + f(seB, 3), '–', 'sensibilité à la lubrification'], ['K pour 95 % de la perte', f(3 / p.g, 0), '', '', '= 3/γ']])}
+  <div class="stats"><div><b>${f(an.rmse, 3)}</b><span>RMSE (MPa)</span></div><div><b>${f(an.rep.sd, 3)}</b><span>répétabilité (MPa)</span></div><div><b>${f(an.snr, 0)}</b><span>signal / bruit</span></div><div><b>${an.samples.length}</b><span>échantillons</span></div></div>`;
+  const bc = blenderColors(an.samples), xmax = Math.max(...an.samples.map(s => s.x)) * 1.05, cx = curveX(xmax), ci = cx.map(v => predCI(p, st, v));
+  h += chart({ xl: 'K effectif', yl: 'TS à ε = 0,15 (MPa)', xlim: [0, xmax], ylim: [0, Math.max(...an.samples.map(s => s.TS), p.smax) * 1.12], alt: 'Ajustement du modèle',
+    series: [{ t: 'band', c: 'c1', x: cx, lo: cx.map((v, i) => predKM(p, v) - ci[i]), hi: cx.map((v, i) => predKM(p, v) + ci[i]) }, { t: 'line', c: 'c1', x: cx, y: cx.map(v => predKM(p, v)) }, { t: 'h', y: p.smax, c: 'c3', label: 'σmax' }, { t: 'h', y: p.smin, c: 'c3', label: 'σmin' },
+      ...Object.keys(bc).map(b => ({ t: 'pts', c: bc[b], x: an.samples.filter(s => s.blender === b).map(s => s.x), y: an.samples.filter(s => s.blender === b).map(s => s.TS) }))],
+    legend: [{ c: 'c1', label: 'modèle ajusté et IC 95 %', shape: 's' }, ...Object.keys(bc).map(b => ({ c: bc[b], label: b }))] });
+  h += '</section>';
+  if (an.nFit) {
+    const nf = an.nFit, km = an.samples.filter(s => !(fin(s.Fr) && s.Fr > 1));
+    let kmRow = '';
+    if (km.length >= 6) { const f0 = fitExp(km.map(s => s.K), km.map(s => s.TS)); if (f0) kmRow = `<tr><td>KM simple (Fr ≤ 1 seulement, ${km.length} points)</td><td>${f(f0.smax)}</td><td>${f(f0.smin)}</td><td>${f(f0.g, 5)}</td></tr>`; }
+    h += `<section class="card"><h2>Extension haute intensité (Fr &gt; 1)</h2><p class="small">Test de l’exposant : n libre = <b>${f(nf.n, 2)} ± ${f(nf.se, 2)}</b>. ${Math.abs(nf.n - .5) <= 2 * nf.se || !fin(nf.se) ? 'L’exposant ½ du modèle étendu est compatible avec les données.' : 'L’exposant ½ s’écarte des données : à discuter avant usage.'}</p>
+    <div class="tablewrap"><table><thead><tr><th>Ajustement</th><th>σmax</th><th>σmin</th><th>γ</th></tr></thead><tbody>${kmRow}<tr><td>Modèle étendu, toutes données</td><td>${f(p.smax)}</td><td>${f(p.smin)}</td><td>${f(p.g, 5)}</td></tr></tbody></table></div>` +
+      chart({ w: 520, h: 230, xl: 'exposant n imposé', yl: 'somme des carrés des résidus', xlim: [0, 1.5], ylim: [0, Math.min(Math.max(...nf.profile.map(q => q[1])), nf.profile.reduce((a, q) => Math.min(a, q[1]), Infinity) * 25 + 0.01)], alt: 'Profil de l’exposant n',
+        series: [{ t: 'line', c: 'c5', x: nf.profile.map(q => q[0]), y: nf.profile.map(q => q[1]) }, { t: 'v', x: 0.5, c: 'c2', label: 'n = ½' }, { t: 'pts', c: 'c4', x: [nf.n], y: [nf.profile.reduce((a, q) => Math.min(a, q[1]), Infinity)] }] }) + '</section>';
+  }
+  if (S.ff && S.ff.lam) {
+    const ff = S.ff, rows = ff.rows, rp = rows[0].s.rp, tF = rows[0].s.tF, Np = rows[0].s.Np, xm = Math.max(...rows.map(r => r.s.K), 100) * 1.1, cx2 = curveX(xm), kf50 = 2 * Math.PI * rp * 50 / 60 * tF * Np;
+    h += `<section class="card"><h2>Feed frame <span class="vtag ${ff.verdict.code}">${esc(ff.verdict.label)}</span></h2>
+    <p class="eq">σ<sub>F</sub> = σmin + (σ<sub>B</sub>(K) − σmin)·exp(−λ<sub>FF</sub>·K<sub>FF</sub>), K<sub>FF</sub> = 2π·r<sub>p</sub>·(rpm/60)·t<sub>F</sub>·N<sub>p</sub></p>
+    ${table(['Paramètre', 'Valeur', 'Erreur standard', 'Commentaire'], [['λFF (m⁻¹)', f(ff.lam, 4), '± ' + f(ff.lamSe, 4), 'ajusté sur toutes les conditions'], ['RMSE (MPa)', f(ff.rmse, 3), '', ''], ['répétabilité (MPa)', f(ff.sd, 3), '', ff.sdDf + ' ddl']])}` +
+      chart({ w: 560, h: 280, xl: 'K du mélange', yl: 'TS à ε = 0,15 (MPa)', xlim: [0, xm], ylim: [0, p.smax * 1.12], alt: 'Effet du feed frame',
+        series: [{ t: 'line', c: 'c4', x: cx2, y: cx2.map(v => predKM(p, v)) }, { t: 'line', c: 'c1', x: cx2, y: cx2.map(v => p.smin + (predKM(p, v) - p.smin) * Math.exp(-ff.lam * kf50)) },
+          { t: 'pts', c: 'c1', x: rows.filter(r => r.s.ffrpm === 50).map(r => r.s.K), y: rows.filter(r => r.s.ffrpm === 50).map(r => r.sF) }],
+        legend: [{ c: 'c4', label: 'mélangeur seul', shape: 's' }, { c: 'c1', label: 'après feed frame à 50 rpm (modèle) et mesures à 50 rpm', shape: 's' }] });
+    if (ff.lamByCond && ff.lamByCond.length >= 2) h += `<p class="small">λ par condition (ln du rapport (σF − σmin)/(σB − σmin) divisé par K<sub>FF</sub>) : doit rester constant.</p>` +
+      chart({ w: 520, h: 230, xl: 'K_FF (m)', yl: 'λ de la condition (m⁻¹)', xlim: [0, Math.max(...ff.lamByCond.map(v => v.Kff)) * 1.1], ylim: [0, Math.max(...ff.lamByCond.map(v => v.lam), ff.lam) * 1.5], alt: 'λ par condition',
+        series: [{ t: 'h', y: ff.lam, c: 'c2', label: 'λ global' }, { t: 'pts', c: 'c1', x: ff.lamByCond.map(v => v.Kff), y: ff.lamByCond.map(v => v.lam) }] });
+    h += '</section>';
+  }
+  const gs = Object.keys(S.gAn).filter(k => S.gAn[k].fit);
+  if (gs.length >= 2) {
+    const kr = S.kref || Math.round(1 / p.g / 10) * 10 || 100;
+    h += `<section class="card"><h2>Comparer les formulations</h2><div class="row"><label class="inl">K de référence <input type="number" id="kref" value="${kr}" data-bind="kref" step="10" min="0"></label></div>` +
+      table(['Groupe', 'Verdict', 'σmax', 'σmin', 'β', 'γ', 'K (95 % de la perte)', 'TS à K = ' + kr], gs.map(k => { const a = S.gAn[k], q = a.fit; return [esc(k), `<span class="vtag ${a.verdict.code}">${esc(a.verdict.label)}</span>`, f(q.smax), f(q.smin), f((q.smax - q.smin) / q.smax), f(q.g, 5), f(3 / q.g, 0), f(predKM(q, kr))]; })) +
+      chart({ w: 560, h: 260, xl: 'K', yl: 'TS à ε = 0,15 (MPa)', xlim: [0, Math.max(...gs.map(k => 4 / S.gAn[k].fit.g))], ylim: [0, Math.max(...gs.map(k => S.gAn[k].fit.smax)) * 1.12], alt: 'Comparaison de formulations',
+        series: gs.map((k, i) => { const xm2 = Math.max(...gs.map(k2 => 4 / S.gAn[k2].fit.g)), c2 = curveX(xm2); return { t: 'line', c: BCOL[i % 6], x: c2, y: c2.map(v => predKM(S.gAn[k].fit, v)) }; }), legend: gs.map((k, i) => ({ c: BCOL[i % 6], label: k, shape: 's' })) }) +
+      '<p class="small">β et γ plus faibles indiquent une formulation moins sensible à la sur-lubrification.</p></section>';
+  }
+  return h;
+}
+
+/* ---------- étape 4 : validation ---------- */
+function viewValid() {
+  const an = S.an; if (!an) return noData; if (!okFit()) return noModel;
+  const tol = tolerance(), p = an.fit, st = an.stats, parts = [];
+  let h = '';
+  const loo = looByLevel(an), lm = metrics(loo.map(l => ({ meas: l.meas, pred: l.pred }))), n = noise();
+  h += `<section class="card"><h2>Critère d’acceptation</h2><div class="row"><label class="inl">Écart toléré entre prédit et mesuré (MPa) <input type="number" step="0.01" min="0.01" id="tol" value="${tol}" data-bind="tol"></label></div><p class="small">Proposition par défaut : 2 écarts-types de répétabilité (${f(2 * n, 2)} MPa). À remplacer par la tolérance de votre spécification. Un modèle est « validé » si tous les lots externes sont dans la tolérance, « validé avec réserves » si au moins 80 % le sont et si la RMSE reste ≤ ${f(S.crit.valRatio * 1.5, 2)} fois la répétabilité.</p></section>`;
+  h += `<section class="card"><h2>Validation interne</h2><div class="stats"><div><b>${f(an.rmse, 3)}</b><span>RMSE d’ajustement (MPa)</span></div><div><b>${f(lm.rmse, 3)}</b><span>RMSE « un niveau exclu » (MPa)</span></div><div><b>${f(lm.rmse / n, 1)}</b><span>rapport à la répétabilité</span></div></div>`;
+  const bc = blenderColors(an.samples), xmax = Math.max(...an.samples.map(s => s.x)) * 1.05;
+  h += `<div class="two">` + chart({ w: 440, h: 260, xl: 'K effectif', yl: 'résidu (MPa)', xlim: [0, xmax], ylim: [-Math.max(tol * 2, ...an.samples.map(s => Math.abs(s.res)) ) * 1.2, Math.max(tol * 2, ...an.samples.map(s => Math.abs(s.res))) * 1.2], alt: 'Résidus',
+    series: [{ t: 'span', x0: 0, x1: xmax, c: 'c6', op: 0 }, { t: 'h', y: tol, c: 'c2' }, { t: 'h', y: -tol, c: 'c2' }, { t: 'h', y: 0, c: 'c3' }, ...Object.keys(bc).map(b => ({ t: 'pts', c: bc[b], x: an.samples.filter(s => s.blender === b).map(s => s.x), y: an.samples.filter(s => s.blender === b).map(s => s.res) }))] }) +
+    chart({ w: 440, h: 260, xl: 'TS mesurée, niveau exclu de l’ajustement (MPa)', yl: 'TS prédite (MPa)', xlim: [0, p.smax * 1.1], ylim: [0, p.smax * 1.1], alt: 'Validation croisée',
+      series: [{ t: 'line', c: 'c3', x: [0, 10], y: [0, 10], dash: true }, { t: 'pts', c: 'c1', e: tol, x: loo.map(l => l.meas), y: loo.map(l => l.pred) }] }) + '</div></section>';
+  // externe
+  const vgs = S.groups.filter(g => g.valid > 0 && S.recs.some(r => r.group === g.name && r.role === 'valid' && r.stage === 'blend')).map(g => g.name);
+  let ext = null, vg = null;
+  if (vgs.length) {
+    vg = S.vgroup && vgs.includes(S.vgroup) ? S.vgroup : (vgs.includes(S.group) ? S.group : vgs[0]);
+    const vr = S.recs.filter(r => r.group === vg && r.role === 'valid' && r.stage === 'blend');
+    const rows = externalBlend(an, vr, 0.5); ext = verdictValidation(rows, n, tol, S.crit); ext.rows = rows;
+    h += `<section class="card"><h2>Validation externe du mélange <span class="vtag ${ext.code}">${esc(ext.label)}</span></h2>
+    <div class="row"><label class="inl">Lots de validation du groupe ${groupSelect('vgrp', vg, vgs)}</label></div>`;
+    if (vg !== S.group) h += `<p class="warnline">Ce groupe diffère du groupe calibré : le test mesure le transfert du modèle à une autre formulation ou concentration.</p>`;
+    h += `<div class="stats"><div><b>${ext.inTol} / ${ext.n}</b><span>lots dans la tolérance</span></div><div><b>${f(ext.m.rmse, 3)}</b><span>RMSE (MPa)</span></div><div><b>${f(ext.m.max, 3)}</b><span>écart maximal (MPa)</span></div><div><b>${f(ext.ratio, 1)}</b><span>RMSE / répétabilité</span></div></div>`;
+    h += `<div class="two">` + table(['Lot', 'Mélangeur', 'K eff.', 'Mesurée', 'Prédite ± IC', 'Écart', ''], rows.map(r => [esc(r.s.id || 'ligne ' + r.s.line), esc(r.s.blender), f(r.x, 0), f(r.meas), f(r.pred) + ' ± ' + f(r.ci, 2), f(r.err), Math.abs(r.err) <= tol ? '<span class="pill ok">OK</span>' : '<span class="pill bad">Hors tolérance</span>'])) +
+      chart({ w: 400, h: 280, xl: 'TS mesurée (MPa)', yl: 'TS prédite (MPa)', xlim: [0, p.smax * 1.1], ylim: [0, p.smax * 1.1], alt: 'Validation externe', series: [{ t: 'line', c: 'c3', x: [0, 10], y: [0, 10], dash: true }, { t: 'pts', c: 'c4', shape: 'd', e: tol, x: rows.map(r => r.meas), y: rows.map(r => r.pred) }] }) + '</div></section>';
+  } else h += `<section class="card"><h2>Validation externe du mélange</h2><p class="warnline">Aucun lot <code>role = valid</code> dans le fichier : seule la validation interne est possible. Prévoyez au moins un lot à un autre scale ou dans un autre mélangeur.</p></section>`;
+  // feed frame
+  let ffv = null;
+  if (S.ff && S.ff.lam) {
+    const ff = S.ff, lm2 = ff.locoM, tolF = tol;
+    const vr = S.recs.filter(r => r.group === S.group && r.role === 'valid' && r.stage === 'ff');
+    h += `<section class="card"><h2>Validation du feed frame</h2><div class="stats"><div><b>${f(lm2.rmse, 3)}</b><span>RMSE « une condition exclue » (MPa)</span></div><div><b>${f(lm2.rmse / ff.sd, 1)}</b><span>rapport à la répétabilité</span></div><div><b>${f(lm2.max, 3)}</b><span>écart maximal (MPa)</span></div></div>` +
+      chart({ w: 460, h: 260, xl: 'TS mesurée (MPa)', yl: 'TS prédite, condition exclue (MPa)', xlim: [0, p.smax * 1.1], ylim: [0, p.smax * 1.1], alt: 'Validation croisée feed frame', series: [{ t: 'line', c: 'c3', x: [0, 10], y: [0, 10], dash: true }, { t: 'pts', c: 'c1', e: tolF, x: ff.loco.map(l => l.meas), y: ff.loco.map(l => l.pred) }] });
+    if (vr.length) {
+      const d = deriveSamples(vr).samples.filter(s => s.stage === 'ff').map(s => { const Kf = kff(s), pred = p.smin + (predKM(p, s.K * frFactor(s, 0.5)) - p.smin) * Math.exp(-ff.lam * Kf); return { s, pred, meas: s.TS, err: pred - s.TS }; });
+      ffv = verdictValidation(d, ff.sd, tolF, S.crit);
+      h += `<h3>Lots feed frame de validation <span class="vtag ${ffv.code}">${esc(ffv.label)}</span></h3>` + table(['Lot', 'K mélange', 'rpm', 'Mesurée', 'Prédite', 'Écart', ''], d.map(r => [esc(r.s.id || 'ligne ' + r.s.line), f(r.s.K, 0), f(r.s.ffrpm, 0), f(r.meas), f(r.pred), f(r.err), Math.abs(r.err) <= tolF ? '<span class="pill ok">OK</span>' : '<span class="pill bad">Hors tolérance</span>']));
+    } else h += '<p class="warnline">Aucun lot feed frame <code>role = valid</code> : validation limitée à la validation croisée.</p>';
+    h += '</section>';
+  }
+  S._val = { ext, ffv, lm, vg };
+  const codes = [ext && ext.code, ffv && ffv.code].filter(Boolean);
+  const worst = codes.length ? codes.reduce((a, b) => RANK[b] > RANK[a] ? b : a) : null;
+  const top = worst ? banner(worst, worst === 'ok' ? 'Modèle validé' : worst === 'caveat' ? 'Modèle validé avec réserves' : 'Modèle non validé', worst === 'redo' ? 'Au moins un lot externe sort de la tolérance. Vérifiez le domaine d’usage (formulation, concentration, mélangeur) ou recalibrez avec des données incluant ce domaine.' : 'Les lots externes sont prédits dans la tolérance choisie.')
+    : banner('caveat', 'Validation externe impossible', 'Seule la validation interne a été faite. Ajoutez des lots <code>valid</code> pour conclure.');
+  return top + h;
+}
+
+/* ---------- étape 5 : utilisation ---------- */
+function initU() {
+  if (S.u || !okFit()) return;
+  const sm = S.an.samples, byB = new Map(); for (const s of sm) if (!byB.has(s.blender)) byB.set(s.blender, s);
+  const vs = S.recs.filter(r => r.group === S.group && r.role === 'valid' && r.stage === 'blend'); for (const s of vs) if (!byB.has(s.blender)) byB.set(s.blender, s);
+  const rows = [...byB.values()].slice(0, 4).map(s => ({ name: s.blender, V: fin(s.V) ? s.V : 1000, H: fin(s.H) ? s.H : 0.5, N: fin(s.N) ? s.N : 20, r: fin(s.r) ? s.r : 0.15, turb: !!s.turb }));
+  const r0 = rows[0] || { V: 1000, H: .5, N: 20, r: .15, turb: false };
+  const ffr = S.ff && S.ff.rows && S.ff.rows[0] ? S.ff.rows[0].s : { rp: .05, tF: 20, Np: 10 };
+  const xs = sm.map(s => s.x);
+  S.u = { u1: { V: r0.V, H: r0.H, N: r0.N, t: 5, r: r0.r, turb: r0.turb }, target: Math.round((S.an.fit.smin + 0.35 * (S.an.fit.smax - S.an.fit.smin)) * 10) / 10, rows,
+    ff: { K: Math.round(0.25 / S.an.fit.g / 10) * 10 || 100, tsMin: Math.round((S.an.fit.smin + 0.5 * (S.an.fit.smax - S.an.fit.smin)) * 10) / 10, rpmMin: 15, rp: ffr.rp, tF: ffr.tF, Np: ffr.Np },
+    dom: { form: S.groups.find(g => g.name === S.group).form, lub: S.groups.find(g => g.name === S.group).lub, eps: 0.15, x: Math.round(Math.max(...xs) * 0.8) } };
+}
+const numIn = (id, v, lab, step = 'any') => `<label class="inl">${lab}<input type="number" class="u-in" id="${id}" value="${v}" step="${step}"></label>`;
+function viewUse() {
+  if (!S.an) return noData; if (!okFit()) return noModel;
+  initU(); const u = S.u;
+  let h = `<p class="lead">Les calculs ci-dessous utilisent le modèle calibré du groupe <b>${esc(S.group)}</b> (verdict d’évaluation : ${esc(S.an.verdict.label.toLowerCase())}). Modifiez les entrées : les résultats se mettent à jour.</p>`;
+  h += `<section class="card"><h2>1. Quelle TS pour ce procédé de mélange ?</h2><div class="inputs">${numIn('a-V', u.u1.V, 'V (cm³)')}${numIn('a-H', u.u1.H, 'H', 0.01)}${numIn('a-N', u.u1.N, 'N (rpm)')}${numIn('a-t', u.u1.t, 't (min)')}${numIn('a-r', u.u1.r, 'rayon (m)', 0.01)}<label class="inl chk"><input type="checkbox" class="u-in" id="a-turb" ${u.u1.turb ? 'checked' : ''}> Turbula (×1,5)</label></div><div id="o-1"></div></section>`;
+  h += `<section class="card"><h2>2. Comment atteindre une TS cible, et transposer d’un mélangeur à l’autre ?</h2><div class="inputs">${numIn('b-target', u.target, 'TS cible (MPa)', 0.05)}</div>
+  <div class="tablewrap"><table class="edit"><thead><tr><th>Mélangeur</th><th>V (cm³)</th><th>H</th><th>N (rpm)</th><th>rayon (m)</th><th>Turbula</th></tr></thead><tbody>${u.rows.map((r, i) => `<tr><td><input class="u-in name" data-i="${i}" data-k="name" value="${esc(r.name)}"></td><td><input type="number" class="u-in" data-i="${i}" data-k="V" value="${r.V}"></td><td><input type="number" step="0.01" class="u-in" data-i="${i}" data-k="H" value="${r.H}"></td><td><input type="number" class="u-in" data-i="${i}" data-k="N" value="${r.N}"></td><td><input type="number" step="0.01" class="u-in" data-i="${i}" data-k="r" value="${r.r}"></td><td><input type="checkbox" class="u-in" data-i="${i}" data-k="turb" ${r.turb ? 'checked' : ''}></td></tr>`).join('')}</tbody></table></div><div id="o-2"></div></section>`;
+  h += `<section class="card"><h2>3. Quels réglages de feed frame ?</h2>`;
+  if (S.ff && S.ff.lam) h += `<div class="inputs">${numIn('c-K', u.ff.K, 'K efficace du mélange', 'any')}${numIn('c-ts', u.ff.tsMin, 'TS minimale (MPa)', 0.05)}${numIn('c-rm', u.ff.rpmMin, 'rpm minimal (remplissage)')}${numIn('c-rp', u.ff.rp, 'r_p (m)', 0.005)}${numIn('c-tf', u.ff.tF, 't_F (s)')}${numIn('c-np', u.ff.Np, 'N_p')}</div><div id="o-3"></div>`;
+  else h += '<p class="empty">Aucun modèle feed frame calibré pour ce groupe (lignes <code>stage = ff</code> requises).</p>';
+  h += `</section><section class="card"><h2>4. Ce scénario est-il dans le domaine du modèle ?</h2><p class="small">Si la formulation, la concentration de lubrifiant ou la porosité changent, le modèle n’est plus valable : recalibrez.</p><div class="inputs"><label class="inl">Formulation <input class="u-in" id="d-form" value="${esc(u.dom.form)}"></label><label class="inl">Lubrifiant (%) <input class="u-in" id="d-lub" value="${esc(u.dom.lub)}" size="5"></label>${numIn('d-eps', u.dom.eps, 'Porosité ε', 0.01)}${numIn('d-x', u.dom.x, 'K efficace')}</div><div id="o-4"></div></section>`;
+  return h;
+}
+function kOf(V, H, N, t, turb) { return (turb ? 1.5 : 1) * Math.cbrt(V) * H * N * t; }
+const frOf = (N, r) => Math.pow(2 * Math.PI * N / 60, 2) * r / G;
+function updateU() {
+  if (!okFit() || !S.u) return; const u = S.u, p = S.an.fit, st = S.an.stats, g = id => { const e = document.getElementById(id); return e ? e.value : ''; };
+  const nv = id => Number(String(g(id)).replace(',', '.'));
+  // 1
+  const a = { V: nv('a-V'), H: nv('a-H'), N: nv('a-N'), t: nv('a-t'), r: nv('a-r'), turb: document.getElementById('a-turb').checked }; u.u1 = a;
+  const K = kOf(a.V, a.H, a.N, a.t, a.turb), Fr = frOf(a.N, a.r), fac = Fr > 1 ? Math.sqrt(Fr) : 1, x = K * fac, ts = predKM(p, x), ci = predCI(p, st, x);
+  const xs = S.an.samples.map(s => s.x), warn = [];
+  if (x > Math.max(...xs) * 1.05) warn.push('K efficace au-delà de la plage mesurée (' + f(Math.max(...xs), 0) + ') : extrapolation.');
+  if (x < Math.min(...xs) * 0.95 && x > 0) warn.push('K efficace en deçà de la plage mesurée.');
+  if (Fr > 1 && !S.an.samples.some(s => fin(s.Fr) && s.Fr > 1)) warn.push('Fr > 1 mais aucune mesure à haute intensité : n = ½ non vérifié.');
+  $('#o-1').innerHTML = fin(ts) ? `<div class="stats"><div><b>${f(K, 0)}</b><span>K = V^(1/3)·H·R</span></div><div><b>${f(Fr, 2)}</b><span>Fr (n = ${Fr > 1 ? '½' : '0'})</span></div><div><b>${f(x, 0)}</b><span>K efficace</span></div><div class="big"><b>${f(ts, 2)} ± ${f(ci, 2)}</b><span>TS prédite (MPa, IC 95 % du modèle)</span></div></div>${warn.map(w => `<p class="warnline">${esc(w)}</p>`).join('')}` : '<p class="empty">Entrées incomplètes.</p>';
+  // 2
+  u.target = nv('b-target'); document.querySelectorAll('#view .edit .u-in').forEach(inp => { const r = u.rows[+inp.dataset.i]; if (!r) return; const k = inp.dataset.k; r[k] = k === 'name' ? inp.value : k === 'turb' ? inp.checked : Number(inp.value); });
+  const xt = invKM(p, u.target);
+  if (!fin(xt)) $('#o-2').innerHTML = `<p class="warnline">La cible doit être comprise entre σmin (${f(p.smin)} MPa) et σmax (${f(p.smax)} MPa).</p>`;
+  else {
+    const inside = xt >= Math.min(...xs) * 0.95 && xt <= Math.max(...xs) * 1.05;
+    $('#o-2').innerHTML = `<p class="small">K efficace cible : <b>${f(xt, 0)}</b> ${inside ? '(dans la plage mesurée)' : '<span class="warnline">(hors de la plage mesurée)</span>'}.</p>` + table(['Mélangeur', 'Fr', 'n', 'K requis', 'Tours R', 'Durée (min)'], u.rows.map(r => {
+      const Fr2 = frOf(r.N, r.r), fc = Fr2 > 1 ? Math.sqrt(Fr2) : 1, Kr = xt / fc, R = Kr / ((r.turb ? 1.5 : 1) * Math.cbrt(r.V) * r.H); return [esc(r.name), f(Fr2, 2), Fr2 > 1 ? '½' : '0', f(Kr, 0), f(R, 1), f(R / r.N, 2)];
+    }));
+  }
+  // 3
+  if (S.ff && S.ff.lam && document.getElementById('c-K')) {
+    const ff = S.ff, c = u.ff; c.K = nv('c-K'); c.tsMin = nv('c-ts'); c.rpmMin = nv('c-rm'); c.rp = nv('c-rp'); c.tF = nv('c-tf'); c.Np = nv('c-np');
+    const sB = predKM(p, c.K), rmax = rpmMax(S.an, ff, c.K, c.tsMin, c.rp, c.tF, c.Np), per = 2 * Math.PI * c.rp / 60 * c.tF * c.Np, rtop = Math.max(100, (isFinite(rmax) ? rmax : 0) * 1.4);
+    const rr = Array.from({ length: 101 }, (_, i) => rtop * i / 100), kffs = ff.rows.map(r => r.Kff), warn = [];
+    const kfMax = rmax * per; if (fin(kfMax) && kfMax > Math.max(...kffs) * 1.05) warn.push('K_FF requis au-delà de la plage mesurée (' + f(Math.max(...kffs), 0) + ' m) : extrapolation.');
+    const win = rmax > c.rpmMin;
+    $('#o-3').innerHTML = `<div class="stats"><div><b>${f(sB, 2)}</b><span>TS du mélange seul (MPa)</span></div><div><b>${!isFinite(rmax) ? '∞' : rmax <= 0 ? 'impossible' : f(rmax, 1)}</b><span>rpm maximal pour TS ≥ ${f(c.tsMin, 2)}</span></div><div class="big"><b>${win ? f(c.rpmMin, 0) + ' à ' + (isFinite(rmax) ? f(rmax, 1) : '∞') + ' rpm' : 'aucune fenêtre'}</b><span>plage de vitesse des palettes</span></div></div>
+    ${win ? '' : '<p class="warnline">Pas de fenêtre : réduisez K au mélange, le temps de séjour ou le nombre de palettes, ou acceptez une TS minimale plus faible.</p>'}${warn.map(w => `<p class="warnline">${esc(w)}</p>`).join('')}` +
+      chart({ w: 560, h: 270, xl: 'vitesse des palettes (rpm)', yl: 'TS après feed frame (MPa)', xlim: [0, rtop], ylim: [0, p.smax * 1.1], alt: 'Fenêtre de fonctionnement',
+        series: [...(win ? [{ t: 'span', x0: c.rpmMin, x1: rmax, c: 'c3', op: .16, label: 'fenêtre' }] : []), { t: 'line', c: 'c1', x: rr, y: rr.map(r => p.smin + (sB - p.smin) * Math.exp(-ff.lam * per * r)) }, { t: 'h', y: c.tsMin, c: 'c4', label: 'TS min' }, { t: 'v', x: c.rpmMin, c: 'c2', label: 'rpm min' }] }) +
+      table(['K du mélange', 'TS du mélange', 'rpm maximal', 'Fenêtre'], [0.5, 1, 1.5, 2].map(m => { const k2 = c.K * m, rm = rpmMax(S.an, ff, k2, c.tsMin, c.rp, c.tF, c.Np); return [f(k2, 0), f(predKM(p, k2)), !isFinite(rm) ? '∞' : rm <= 0 ? 'impossible (TS du mélange sous la TS minimale)' : f(rm, 1), rm > c.rpmMin ? 'oui' : 'non']; }));
+  }
+  // 4
+  const d = u.dom; d.form = g('d-form'); d.lub = g('d-lub'); d.eps = nv('d-eps'); d.x = nv('d-x');
+  const grp = S.groups.find(q => q.name === S.group), chk = [];
+  chk.push(['Formulation', d.form.trim().toLowerCase() === grp.form.trim().toLowerCase() ? 'ok' : 'bad', d.form.trim().toLowerCase() === grp.form.trim().toLowerCase() ? 'identique à la calibration' : 'différente de « ' + grp.form + ' » : recalibrer']);
+  chk.push(['Lubrifiant', String(d.lub).trim() === String(grp.lub).trim() ? 'ok' : 'bad', String(d.lub).trim() === String(grp.lub).trim() ? 'même concentration' : 'concentration différente de ' + grp.lub + ' % : recalibrer (non prise en compte par le modèle)']);
+  chk.push(['Porosité de référence', Math.abs(d.eps - 0.15) <= 0.01 ? 'ok' : 'warn', Math.abs(d.eps - 0.15) <= 0.01 ? 'ε = 0,15' : 'le modèle décrit la TS à ε = 0,15 seulement']);
+  const xmin = Math.min(...xs), xmax2 = Math.max(...xs);
+  chk.push(['Plage de K efficace', d.x >= xmin * 0.95 && d.x <= xmax2 * 1.05 ? 'ok' : 'warn', d.x >= xmin * 0.95 && d.x <= xmax2 * 1.05 ? 'dans la plage mesurée (' + f(xmin, 0) + ' à ' + f(xmax2, 0) + ')' : 'hors de la plage mesurée (' + f(xmin, 0) + ' à ' + f(xmax2, 0) + ') : extrapolation']);
+  const lv = chk.some(c => c[1] === 'bad') ? 'redo' : chk.some(c => c[1] === 'warn') ? 'caveat' : 'ok';
+  $('#o-4').innerHTML = banner(lv, lv === 'redo' ? 'Hors domaine : recalibrer' : lv === 'caveat' ? 'Extrapolation : vérifier par un lot' : 'Dans le domaine du modèle', '') + table(['Critère', 'État', 'Constat'], chk.map(c => [c[0], pill(c[1]), esc(c[2])]));
+}
+
+/* ---------- étape 6 : rapport ---------- */
+function buildReport() {
+  const an = S.an; if (!an) return 'Aucune donnée analysée.';
+  const L = [], ov = overall(), d = new Date().toLocaleDateString('fr-FR');
+  L.push('# Rapport de calibration de la lubrification', '', 'Date : ' + d + ' · Fichier : ' + S.name + ' · Groupe : ' + S.group, '');
+  L.push('## 1. Évaluation des données', '', '**Verdict : ' + (ov ? ov.label : '–') + '**', '');
+  for (const c of [...an.checks, ...(S.ff ? S.ff.checks : [])]) L.push('- [' + { ok: 'OK', warn: 'Réserve', bad: 'Bloquant', info: 'Info' }[c.level] + '] ' + c.title + ' : ' + c.msg + (c.action ? ' → ' + c.action : ''));
+  if (okFit()) {
+    const p = an.fit, st = an.stats, t = tq(st.df);
+    L.push('', '## 2. Calibration', '', '| Paramètre | Valeur | IC 95 % |', '|---|---|---|');
+    L.push('| σmax (MPa) | ' + f(p.smax, 3) + ' | [' + f(p.smax - t * st.se[0], 3) + ' ; ' + f(p.smax + t * st.se[0], 3) + '] |', '| σmin (MPa) | ' + f(p.smin, 3) + ' | [' + f(p.smin - t * st.se[1], 3) + ' ; ' + f(p.smin + t * st.se[1], 3) + '] |', '| γ | ' + f(p.g, 5) + ' | [' + f(p.g - t * st.se[2], 5) + ' ; ' + f(p.g + t * st.se[2], 5) + '] |', '| β | ' + f((p.smax - p.smin) / p.smax, 3) + ' | |');
+    L.push('', 'RMSE = ' + f(an.rmse, 3) + ' MPa ; répétabilité = ' + f(an.rep.sd, 3) + ' MPa ; ' + an.samples.length + ' échantillons.');
+    if (an.nFit) L.push('', 'Exposant n libre : ' + f(an.nFit.n, 2) + ' ± ' + f(an.nFit.se, 2) + ' (n = ½ attendu).');
+    if (S.ff && S.ff.lam) L.push('', 'Feed frame : λFF = ' + f(S.ff.lam, 4) + ' ± ' + f(S.ff.lamSe, 4) + ' m⁻¹ (RMSE ' + f(S.ff.rmse, 3) + ' MPa).');
+    if (!S._val) { try { viewValid(); } catch (e) { /* ignore */ } }
+    const v = S._val || {};
+    L.push('', '## 3. Validation', '', 'Tolérance retenue : ' + f(tolerance(), 2) + ' MPa.', 'Validation interne (un niveau exclu) : RMSE = ' + f(v.lm ? v.lm.rmse : NaN, 3) + ' MPa.');
+    L.push(v.ext ? 'Validation externe du mélange (' + v.vg + ') : ' + v.ext.label + ' — ' + v.ext.inTol + '/' + v.ext.n + ' lots dans la tolérance, RMSE ' + f(v.ext.m.rmse, 3) + ' MPa.' : 'Validation externe du mélange : non réalisée (aucun lot role = valid).');
+    if (S.ff && S.ff.locoM) L.push('Feed frame (une condition exclue) : RMSE = ' + f(S.ff.locoM.rmse, 3) + ' MPa' + (v.ffv ? ' ; lots externes : ' + v.ffv.label : '') + '.');
+    L.push('', '## 4. Usage', '', 'K = V^(1/3)·H·R (× 1,5 sur V^(1/3) pour un Turbula) ; K effectif = K·Fr^n (n = ½ si Fr > 1) ; σ = σmin + (σmax − σmin)·exp(−γ·K effectif).', 'K cible = −(1/γ)·ln[(σ cible − σmin)/(σmax − σmin)] ; R = K / (V^(1/3)·H) ; durée = R / N.');
+    L.push('Domaine de validité : groupe « ' + S.group + ' », K effectif entre ' + f(Math.min(...an.samples.map(s => s.x)), 0) + ' et ' + f(Math.max(...an.samples.map(s => s.x)), 0) + ', porosité de référence 0,15.');
+  }
+  L.push('', '_Rapport généré par le Calibrateur de lubrification ; seuils d’évaluation et tolérances à faire valider par l’équipe._');
+  return L.join('\n');
+}
+function viewReport() {
+  if (!S.an) return noData;
+  const txt = buildReport();
+  return `<section class="card"><h2>Rapport de synthèse</h2><div class="row"><button class="btn primary" data-act="repcopy">Copier le rapport</button>${dl ? '<button class="btn" data-act="repdl">Télécharger (.md)</button>' : ''}</div><div id="flash2" class="flash" role="status">${esc(S.msg)}</div><pre class="report" id="reptxt">${esc(txt)}</pre></section>`;
+}
+
+/* ---------- rendu, événements ---------- */
+function stepBadge(k) {
+  if (k === 'evaluation') { const o = overall(); return o ? o.code : ''; }
+  if (k === 'validation' && S._val) { const c = [S._val.ext && S._val.ext.code, S._val.ffv && S._val.ffv.code].filter(Boolean); return c.length ? c.reduce((a, b) => RANK[b] > RANK[a] ? b : a) : ''; }
+  return '';
+}
+function render() {
+  $('#steps').innerHTML = STEPS.map(([k, l], i) => `<button class="step ${S.step === k ? 'on' : ''}" data-act="step" data-k="${k}"><span class="num">${i + 1}</span>${l}<i class="dot ${stepBadge(k)}"></i></button>`).join('');
+  const views = { donnees: viewData, evaluation: viewEval, calibration: viewCalib, validation: viewValid, utilisation: viewUse, rapport: viewReport };
+  $('#view').innerHTML = views[S.step]();
+  if (S.step === 'utilisation') updateU();
+  const fi = $('#file'); if (fi) fi.addEventListener('change', e => { const fl = e.target.files[0]; if (fl) fl.text().then(t => load(t, fl.name)); });
+  const dr = $('#drop'); if (dr) { dr.addEventListener('dragover', e => { e.preventDefault(); dr.classList.add('over'); }); dr.addEventListener('dragleave', () => dr.classList.remove('over')); dr.addEventListener('drop', e => { e.preventDefault(); const fl = e.dataTransfer.files[0]; if (fl) fl.text().then(t => load(t, fl.name)); }); }
+  const nb = stepBadge('validation'); const vd = document.querySelector('[data-k="validation"] .dot'); if (vd && nb) vd.className = 'dot ' + nb;
+}
+function flash(msg) { S.msg = msg; document.querySelectorAll('.flash').forEach(e => e.textContent = msg); setTimeout(() => { if (S.msg === msg) { S.msg = ''; document.querySelectorAll('.flash').forEach(e => e.textContent = ''); } }, 3500); }
+async function copyText(t, ok) { try { await navigator.clipboard.writeText(t); flash(ok); } catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); let done = false; try { done = document.execCommand('copy'); } catch (e2) { /* ignore */ } ta.remove(); flash(done ? ok : 'Copie refusée : sélectionnez le texte et copiez-le à la main.'); } }
+async function saveFile(name, data) { try { await dl.save({ filename: name, data }); flash('Fichier proposé au téléchargement.'); } catch (e) { flash(e && e.code === 'declined' ? 'Téléchargement refusé.' : 'Téléchargement indisponible : utilisez Copier.'); } }
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act;
+  if (a === 'step') { S.step = b.dataset.k; render(); window.scrollTo(0, 0); }
+  else if (a === 'example') { load(genExample(b.dataset.k), { complet: 'exemple-complet-fictif.csv', completer: 'exemple-a-completer-fictif.csv', refaire: 'exemple-a-refaire-fictif.csv' }[b.dataset.k]); S.step = 'evaluation'; render(); }
+  else if (a === 'paste') { const t = $('#paste').value; if (t.trim()) load(t, 'texte collé'); else flash('Zone de texte vide.'); }
+  else if (a === 'tplcopy') copyText(TEMPLATE, 'Modèle copié : collez-le dans un tableur ou un fichier .csv.');
+  else if (a === 'tpldl') saveFile('modele_donnees_lubrification.csv', TEMPLATE);
+  else if (a === 'repcopy') copyText(buildReport(), 'Rapport copié.');
+  else if (a === 'repdl') saveFile('rapport_calibration_lubrification.md', buildReport());
+});
+document.addEventListener('change', e => {
+  const t = e.target, b = t.dataset && t.dataset.bind; if (!b) return;
+  if (b === 'grp') { S.group = t.value; S.vgroup = null; S.tol = null; S.kref = null; S.u = null; analyze(); render(); }
+  else if (b === 'map') { S.map[t.dataset.f] = Number(t.value); const sg = S.group; rebuild(); S.group = S.groups.some(g => g.name === sg) ? sg : S.group; analyze(); render(); }
+  else if (b === 'crit') { S.crit[t.dataset.k] = Number(t.value); analyze(); render(); }
+  else if (b === 'tol') { S.tol = Math.max(0.01, Number(t.value)); render(); }
+  else if (b === 'vgrp') { S.vgroup = t.value; render(); }
+  else if (b === 'kref') { S.kref = Number(t.value); render(); }
+});
+document.addEventListener('input', e => { if (e.target.classList && e.target.classList.contains('u-in')) updateU(); });
+(async () => { try { dl = await claude.use('downloads'); } catch (e) { dl = null; } if (S.step === 'donnees' || S.step === 'rapport') render(); })();
+load(genExample('complet'), 'exemple-complet-fictif.csv'); S.step = 'donnees'; render();
+
+</script>
+</body>
+</html>
