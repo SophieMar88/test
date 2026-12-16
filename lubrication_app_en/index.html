@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lubrication calibrator</title>
+<meta name="claude:search" content="Scientific tool to calibrate, validate and use tablet lubrication models (Kushner–Moore, extended version and feed frame) from laboratory data imported as Excel or CSV. It first evaluates data quality (redo, complete or use), fits the parameters, validates the model and computes blending times, scale-up and feed-frame settings. Fictitious examples included.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Direction: lab notebook. Grey-green paper, midnight-blue ink, sage-teal accent; verdicts in separate semantic colours. Layout: sticky step bar, single column of cards. */
+:root{--bg:#F1F3EF;--surface:#FFFFFF;--ink:#17222C;--muted:#5A6672;--line:#D8DDD5;--accent:#0D6B5E;--accent-ink:#FFFFFF;--soft:#E3EEEA;
+--ok:#1D7A44;--okbg:#E2F1E7;--warn:#8F5C00;--warnbg:#FAEFD6;--bad:#B3261E;--badbg:#FBE3E0;--info:#35566F;--infobg:#E5EDF3;
+--c1:#0072B2;--c2:#D98E00;--c3:#009E73;--c4:#D55E00;--c5:#B0589A;--c6:#3D9BD6;
+--display:'Bricolage Grotesque',system-ui,sans-serif;--body:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12181E;--surface:#1A222B;--ink:#E6EBEF;--muted:#9AA7B3;--line:#2C3741;--accent:#4DC2AE;--accent-ink:#0B1A17;--soft:#1D3835;
+--ok:#5CC98A;--okbg:#16301F;--warn:#E6B450;--warnbg:#3A2E12;--bad:#FF8A80;--badbg:#3D1B19;--info:#8FB8D6;--infobg:#1B2B38;
+--c1:#56B4E9;--c2:#F0C050;--c3:#3DD6A5;--c4:#FF8F5A;--c5:#E69BCB;--c6:#8EC9F0;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12181E;--surface:#1A222B;--ink:#E6EBEF;--muted:#9AA7B3;--line:#2C3741;--accent:#4DC2AE;--accent-ink:#0B1A17;--soft:#1D3835;
+--ok:#5CC98A;--okbg:#16301F;--warn:#E6B450;--warnbg:#3A2E12;--bad:#FF8A80;--badbg:#3D1B19;--info:#8FB8D6;--infobg:#1B2B38;
+--c1:#56B4E9;--c2:#F0C050;--c3:#3DD6A5;--c4:#FF8F5A;--c5:#E69BCB;--c6:#8EC9F0;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);-webkit-font-smoothing:antialiased}
+header.top{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.bar{max-width:1120px;margin:0 auto;padding:12px 16px 0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px}
+h1{font:700 24px/1.1 var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+.priv{color:var(--muted);font-size:12.5px;margin-left:auto}
+#steps{max-width:1120px;margin:6px auto 0;padding:0 8px;display:flex;gap:2px;overflow-x:auto}
+.step{appearance:none;background:none;border:0;border-bottom:3px solid transparent;color:var(--muted);font:500 14px var(--body);padding:10px 12px;cursor:pointer;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.step:hover{color:var(--ink)}.step.on{color:var(--ink);border-bottom-color:var(--accent)}
+.step:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--soft);color:var(--accent);font:600 12px var(--mono)}
+.step.on .num{background:var(--accent);color:var(--accent-ink)}
+.dot{width:8px;height:8px;border-radius:50%;background:transparent}.dot.ok{background:var(--ok)}.dot.caveat{background:var(--warn)}.dot.complete{background:var(--warn)}.dot.redo{background:var(--bad)}
+main{max-width:1120px;margin:0 auto;padding:16px 16px 64px;display:flex;flex-direction:column;gap:14px}
+#view{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px 20px;min-width:0}
+h2{font:600 19px/1.25 var(--display);margin:0 0 10px;text-wrap:balance;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+h3{font:600 15px var(--body);margin:16px 0 6px}
+.lead{max-width:70ch;margin:0 0 12px;color:var(--ink)}.small{font-size:13.5px;color:var(--muted);max-width:80ch}.muted{color:var(--muted);font-weight:400;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.btn{appearance:none;font:500 14px var(--body);padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;display:inline-block}
+.btn:hover{border-color:var(--accent)}.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}.btn.ghost{background:transparent}
+.drop{border:1.5px dashed var(--line);border-radius:8px;padding:10px 12px;margin:10px 0 6px;color:var(--muted);font-size:13.5px}.drop.over{border-color:var(--accent);background:var(--soft)}
+textarea{width:100%;font:12.5px var(--mono);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
+input,select{font:14px var(--body);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-width:0}
+input[type=number]{width:104px;font-family:var(--mono);font-size:13.5px}
+.flash{min-height:20px;font-size:13.5px;color:var(--accent);margin-top:4px}.err{color:var(--bad)}
+code{font:12.5px var(--mono);background:var(--bg);padding:1px 5px;border-radius:4px}
+.tablewrap{overflow-x:auto;margin:8px 0}table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{font:600 12px var(--body);text-transform:none;color:var(--muted);text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums}
+table.small td,table.small th{padding:4px 8px;font-size:12.5px;white-space:nowrap}
+table.checks td:nth-child(1){font-weight:500;min-width:150px}table.checks td:nth-child(4){color:var(--muted);min-width:180px}
+.pill{display:inline-block;padding:1px 9px;border-radius:999px;font:600 11.5px var(--body);white-space:nowrap}
+.pill.ok{background:var(--okbg);color:var(--ok)}.pill.warn{background:var(--warnbg);color:var(--warn)}.pill.bad{background:var(--badbg);color:var(--bad)}.pill.info{background:var(--infobg);color:var(--info)}
+.vtag{font:600 12px var(--body);padding:2px 10px;border-radius:6px;white-space:nowrap}.vtag.ok{background:var(--okbg);color:var(--ok)}.vtag.caveat,.vtag.complete{background:var(--warnbg);color:var(--warn)}.vtag.redo{background:var(--badbg);color:var(--bad)}
+.banner{border-radius:10px;padding:14px 18px;border:1px solid;border-left-width:6px}
+.banner .bt{font:700 22px/1.2 var(--display)}.banner .bx{margin-top:4px;max-width:80ch}
+.banner.ok{background:var(--okbg);border-color:var(--ok);color:var(--ink)}.banner.ok .bt{color:var(--ok)}
+.banner.caveat,.banner.complete{background:var(--warnbg);border-color:var(--warn)}.banner.caveat .bt,.banner.complete .bt{color:var(--warn)}
+.banner.redo{background:var(--badbg);border-color:var(--bad)}.banner.redo .bt{color:var(--bad)}
+.todo{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px;max-width:90ch}.todo li.lv-bad::marker{color:var(--bad);font-weight:700}.todo li.lv-warn::marker{color:var(--warn)}
+.warnline{color:var(--warn);font-size:13.5px;margin:6px 0}
+.stats{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}.stats>div{background:var(--bg);border-radius:8px;padding:8px 14px;min-width:120px}.stats b{display:block;font:500 20px var(--mono);font-variant-numeric:tabular-nums}.stats span{font-size:12px;color:var(--muted)}.stats .big{background:var(--soft)}.stats .big b{color:var(--accent);font-size:24px}
+.eq{font:13.5px var(--mono);background:var(--bg);padding:8px 12px;border-radius:8px;overflow-x:auto}
+.inputs{display:flex;flex-wrap:wrap;gap:10px 16px;margin:8px 0}.inl{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted)}.inl.chk{flex-direction:row;align-items:center;align-self:end;color:var(--ink);gap:6px}
+.mapgrid,.critgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 14px;margin:10px 0}.mapgrid label,.critgrid label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start}
+.fig{margin:8px 0;min-width:0}.chart{width:100%;height:auto;max-width:640px;display:block}.chart .grid{stroke:var(--line);stroke-width:1}.chart .axis{stroke:var(--muted);stroke-width:1}
+.chart .tick{fill:var(--muted);font:11px var(--mono)}.chart .alabel{fill:var(--muted);font:12px var(--body)}.chart .zone{fill:var(--muted);font:11px var(--body)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--muted);margin-top:2px}.lg{display:inline-flex;align-items:center;gap:6px}.sw{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--sc)}.sw.s{border-radius:2px}
+details{margin:8px 0}summary{cursor:pointer;color:var(--accent);font-weight:500}details.card summary{font-size:15px}
+pre.report{white-space:pre-wrap;font:12.5px/1.55 var(--mono);background:var(--bg);padding:14px;border-radius:8px;overflow-x:auto;max-height:560px}
+.empty{color:var(--muted);padding:14px 0}.radio{display:inline-flex;gap:6px;align-items:center}
+table.edit input{width:100%;min-width:70px}table.edit input.name{min-width:120px}table.edit input[type=checkbox]{width:auto}
+
+.hero{border-left:6px solid var(--accent)}
+.flow{list-style:none;counter-reset:f;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0;padding:0}
+.flow li{counter-increment:f;background:var(--bg);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;position:relative}
+.flow li::before{content:counter(f);font:600 12px var(--mono);color:var(--accent);background:var(--soft);width:22px;height:22px;border-radius:50%;display:grid;place-items:center;margin-bottom:4px}
+.flow li span{font-size:13px;color:var(--muted)}
+.rules{margin:6px 0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:80ch}
+@media (max-width:600px){h1{font-size:20px}.card{padding:14px}.priv{margin-left:0}}
+@media (prefers-reduced-motion:no-preference){.step,.btn{transition:border-color .15s,color .15s}}
+</style>
+</head>
+<body>
+<header class="top"><div class="bar"><h1>Lubrication calibrator</h1><span class="priv">Your data stay in your browser; nothing is sent.</span></div><nav id="steps" aria-label="Steps"></nav></header>
+<main><div id="view" aria-live="polite"></div></main>
+<script>
+'use strict';
+/* ===== Engine: import, evaluation, calibration, validation ===== */
+const G = 9.81;
+const T975 = [NaN,12.706,4.303,3.182,2.776,2.571,2.447,2.365,2.306,2.262,2.228,2.201,2.179,2.160,2.145,2.131,2.120,2.110,2.101,2.093,2.086,2.080,2.074,2.069,2.064,2.060,2.056,2.052,2.048,2.045,2.042];
+const tq = df => df < 1 ? NaN : (df <= 30 ? T975[df] : 1.96);
+const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+const sum = a => a.reduce((s, v) => s + v, 0);
+const fin = v => typeof v === 'number' && isFinite(v);
+
+const CRIT = { // evaluation criteria (editable in the interface)
+  minLevels: 6, minLevelsBad: 4, cvWarn: 10, cvBad: 25, snrWarn: 10, snrBad: 5,
+  lofWarn: 2, lofBad: 3.5, seGammaWarn: 20, seGammaBad: 40, zOut: 3.5,
+  valRatio: 1.5, // validation RMSE <= valRatio x repeatability
+  ffLamCvWarn: 25, ffLamCvBad: 50, ffSeWarn: 15, ffSeBad: 30
+};
+
+/* ---------- small numerical helpers ---------- */
+function inv(M) {
+  const n = M.length;
+  const A = M.map((r, i) => [...r, ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))]);
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    if (Math.abs(A[p][c]) < 1e-14) return null;
+    [A[c], A[p]] = [A[p], A[c]];
+    const d = A[c][c];
+    for (let j = 0; j < 2 * n; j++) A[c][j] /= d;
+    for (let r = 0; r < n; r++) if (r !== c) { const f = A[r][c]; if (f) for (let j = 0; j < 2 * n; j++) A[r][j] -= f * A[c][j]; }
+  }
+  return A.map(r => r.slice(n));
+}
+function linFor(x, y, g) {
+  const n = x.length; let se = 0, sy = 0, see = 0, sey = 0;
+  for (let i = 0; i < n; i++) { const e = Math.exp(-g * x[i]); se += e; sy += y[i]; see += e * e; sey += e * y[i]; }
+  const den = n * see - se * se;
+  if (Math.abs(den) < 1e-10 * n * n) return null;
+  const d = (n * sey - se * sy) / den, b0 = (sy - d * se) / n;
+  let sse = 0;
+  for (let i = 0; i < n; i++) { const r = y[i] - (b0 + d * Math.exp(-g * x[i])); sse += r * r; }
+  return { smin: b0, d, sse };
+}
+/* y = smin + (smax-smin)*exp(-g x) ; smin,smax linear for a given g -> 1D search on g */
+function fitExp(x, y) {
+  const n = x.length, xmax = Math.max(...x);
+  if (n < 4 || !(xmax > 0)) return null;
+  const cost = lg => { const f = linFor(x, y, Math.exp(lg)); return (!f || f.d <= 0 || f.smin < 0) ? Infinity : f.sse; };
+  const N = 240, lo = Math.log(0.02 / xmax), hi = Math.log(200 / xmax);
+  let bi = -1, bc = Infinity;
+  for (let i = 0; i <= N; i++) { const c = cost(lo + (hi - lo) * i / N); if (c < bc) { bc = c; bi = i; } }
+  if (bi < 0) return null;
+  let a = lo + (hi - lo) * Math.max(0, bi - 1) / N, b = lo + (hi - lo) * Math.min(N, bi + 1) / N;
+  const gr = 0.6180339887; let c1 = b - gr * (b - a), c2 = a + gr * (b - a), f1 = cost(c1), f2 = cost(c2);
+  for (let k = 0; k < 60; k++) {
+    if (f1 < f2) { b = c2; c2 = c1; f2 = f1; c1 = b - gr * (b - a); f1 = cost(c1); }
+    else { a = c1; c1 = c2; f1 = f2; c2 = a + gr * (b - a); f2 = cost(c2); }
+  }
+  const g = Math.exp((a + b) / 2), f = linFor(x, y, g);
+  if (!f || f.d <= 0) return null;
+  return { smax: f.smin + f.d, smin: f.smin, g, sse: f.sse, n };
+}
+function fitStats(fit, x) {
+  const { smax, smin, g } = fit, d = smax - smin, n = x.length, df = n - 3;
+  const s2 = fit.sse / Math.max(df, 1);
+  const J = x.map(v => { const e = Math.exp(-g * v); return [e, 1 - e, -d * v * e]; });
+  const M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (const r of J) for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) M[a][b] += r[a] * r[b];
+  const iv = inv(M), cov = iv ? iv.map(r => r.map(v => v * s2)) : null;
+  return { df, s: Math.sqrt(s2), cov, se: cov ? cov.map((r, i) => Math.sqrt(Math.max(r[i], 0))) : [NaN, NaN, NaN] };
+}
+const predKM = (p, x) => p.smin + (p.smax - p.smin) * Math.exp(-p.g * x);
+function predCI(p, st, x) {
+  if (!st || !st.cov || !(st.df >= 1)) return NaN;
+  const e = Math.exp(-p.g * x), d = p.smax - p.smin, gr = [e, 1 - e, -d * x * e];
+  let v = 0; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) v += gr[a] * st.cov[a][b] * gr[b];
+  return tq(st.df) * Math.sqrt(Math.max(v, 0));
+}
+const invKM = (p, ts) => (ts > p.smin && ts < p.smax) ? -Math.log((ts - p.smin) / (p.smax - p.smin)) / p.g : NaN;
+
+/* ---------- file reading ---------- */
+function parseTable(text) {
+  const lines = text.replace(/\r/g, '').split('\n').filter(l => l.trim() !== '');
+  if (lines.length < 2) return null;
+  const cnt = (s, ch) => s.split(ch).length - 1;
+  const delim = cnt(lines[0], '\t') > 0 ? '\t' : cnt(lines[0], ';') > 0 ? ';' : ',';
+  const split = l => {
+    const out = []; let cur = '', q = false;
+    for (const ch of l) { if (ch === '"') q = !q; else if (ch === delim && !q) { out.push(cur); cur = ''; } else cur += ch; }
+    out.push(cur); return out.map(s => s.trim());
+  };
+  return { delim, header: split(lines[0]), rows: lines.slice(1).map(split) };
+}
+function toNum(s, delim) {
+  if (typeof s === 'number') return s;
+  if (s === undefined || s === null) return NaN;
+  let t = String(s).trim(); if (t === '' || /^(na|nan|n\/a|-)$/i.test(t)) return NaN;
+  if (delim !== ',') t = t.replace(',', '.');
+  return Number(t);
+}
+const FIELDS = [ // [field, label, aliases]
+  ['id', 'Sample ID', ['id', 'sample', 'sample_id']],
+  ['form', 'Formulation', ['formulation', 'formula', 'mix']],
+  ['lub', 'Lubricant (%)', ['lubricant_pct', 'lub_pct', 'mgst', 'mgst_pct', 'lubricant']],
+  ['stage', 'Stage (blend / ff)', ['stage']],
+  ['blender', 'Blender', ['blender', 'equipment']],
+  ['btype', 'Blender type', ['blender_type', 'type']],
+  ['role', 'Role (calib / valid)', ['role', 'set', 'usage']],
+  ['V', 'Volume V (cm³)', ['v_cm3', 'v', 'volume', 'volume_cm3']],
+  ['H', 'Headspace H (0–1)', ['h', 'headspace']],
+  ['N', 'Speed N (rpm)', ['n_rpm', 'rpm', 'speed']],
+  ['t', 'Time (min)', ['t_min', 'time_min', 'time']],
+  ['R', 'Revolutions R', ['r_rev', 'revs', 'revolutions']],
+  ['r', 'Blender radius (m)', ['radius_m', 'r_m', 'radius']],
+  ['eps', 'Porosity ε', ['porosity', 'eps', 'epsilon']],
+  ['TS', 'TS (MPa)', ['ts_mpa', 'ts', 'tensile_strength']],
+  ['blendK', 'Blend K (feed frame)', ['blend_k', 'k_blend']],
+  ['ffrpm', 'Paddle speed (rpm)', ['ff_rpm', 'feedframe_rpm', 'paddle_rpm']],
+  ['rp', 'Paddle radius (m)', ['rp_m', 'paddle_radius_m']],
+  ['tF', 'Residence time (s)', ['tf_s', 'residence_s']],
+  ['Np', 'Number of paddles', ['np', 'n_paddles', 'paddles']]
+];
+function autoMap(header) {
+  const map = {}; const low = header.map(h => h.toLowerCase().trim());
+  for (const [f, , al] of FIELDS) { const i = low.findIndex(h => al.includes(h)); map[f] = i; }
+  return map;
+}
+function buildRecords(tbl, map) {
+  const recs = [], issues = [];
+  const g = (row, f) => (map[f] >= 0 ? row[map[f]] : undefined);
+  const str = (row, f) => { const v = g(row, f); return v === undefined || v === '' ? '' : String(v).trim(); };
+  const num = (row, f) => toNum(g(row, f), tbl.delim);
+  tbl.rows.forEach((row, i) => {
+    const line = i + 2;
+    const stageRaw = str(row, 'stage').toLowerCase();
+    const stage = /^(ff|feed|feedframe|feed frame|feed_frame)/.test(stageRaw) ? 'ff' : 'blend';
+    const role = /^(v|val|valid|validation)/.test(str(row, 'role').toLowerCase()) ? 'valid' : 'calib';
+    const bt = str(row, 'btype').toLowerCase();
+    const turb = bt.includes('turbula');
+    const V = num(row, 'V'), H = num(row, 'H'), N = num(row, 'N'), t = num(row, 't'), Rr = num(row, 'R');
+    const R = fin(Rr) ? Rr : (fin(N) && fin(t) ? N * t : NaN);
+    let K = NaN;
+    if (fin(V) && fin(H) && fin(R)) K = (turb ? 1.5 : 1) * Math.cbrt(V) * H * R;
+    const blendK = num(row, 'blendK');
+    const r = num(row, 'r');
+    const Fr = fin(N) && fin(r) && N > 0 ? Math.pow(2 * Math.PI * N / 60, 2) * r / G : NaN;
+    const rec = {
+      line, id: str(row, 'id'), form: str(row, 'form') || '(not specified)', lub: str(row, 'lub'), stage, role,
+      blender: str(row, 'blender') || '(not specified)', turb, V, H, N, t, R, r, Fr, eps: num(row, 'eps'), TS: num(row, 'TS'),
+      K: stage === 'ff' ? (fin(blendK) ? blendK : K) : K,
+      ffrpm: num(row, 'ffrpm'), rp: num(row, 'rp'), tF: num(row, 'tF'), Np: num(row, 'Np')
+    };
+    rec.group = rec.form + ' | ' + (rec.lub === '' ? '?%' : rec.lub + '%');
+    if (!fin(rec.TS) || rec.TS <= 0) { issues.push({ line, msg: 'TS missing or ≤ 0' }); return; }
+    if (!fin(rec.K)) { issues.push({ line, msg: stage === 'ff' ? 'blend K not found (blend_K or V, H, N, t)' : 'K cannot be computed (V, H and N×t or R required)' }); return; }
+    if (stage === 'ff' && !(fin(rec.ffrpm) && fin(rec.rp) && fin(rec.tF) && fin(rec.Np))) { issues.push({ line, msg: 'feed frame: ff_rpm, rp_m, tF_s and Np required' }); return; }
+    recs.push(rec);
+  });
+  return { recs, issues };
+}
+
+/* ---------- samples: TS-porosity profiles -> TS at ε = 0.15 ---------- */
+const EPS_REF = 0.15;
+function deriveSamples(recs) {
+  const bykey = new Map();
+  for (const r of recs) {
+    const k = r.stage + '|' + (r.id || ('#' + r.blender + '|' + r.N + '|' + r.K.toPrecision(4) + '|' + r.ffrpm)) ;
+    if (!bykey.has(k)) bykey.set(k, []); bykey.get(k).push(r);
+  }
+  const samples = [], excluded = [], profNotes = { n: 0, lowR2: [], extrap: [], two: [] };
+  let anon = 0;
+  for (const [, rows] of bykey) {
+    const head = rows[0];
+    const withEps = rows.filter(r => fin(r.eps));
+    const distinct = [...new Set(withEps.map(r => r.eps.toFixed(4)))];
+    let ts, note = '';
+    if (distinct.length >= 2) {
+      const e = withEps.map(r => r.eps), ly = withEps.map(r => Math.log(r.TS));
+      const me = mean(e), my = mean(ly); let sxx = 0, sxy = 0, syy = 0;
+      for (let i = 0; i < e.length; i++) { sxx += (e[i] - me) ** 2; sxy += (e[i] - me) * (ly[i] - my); syy += (ly[i] - my) ** 2; }
+      const b = sxy / sxx, a = my - b * me; const sseP = Math.max(syy - b * sxy, 0), r2 = e.length > 2 ? Math.sqrt(sseP / (e.length - 2)) : 0;
+      ts = Math.exp(a + b * EPS_REF); profNotes.n++;
+      if (distinct.length === 2) profNotes.two.push(head.id || head.line);
+      if (r2 > 0.12 && distinct.length >= 3) profNotes.lowR2.push(head.id || head.line);
+      if (EPS_REF < Math.min(...e) - 0.005 || EPS_REF > Math.max(...e) + 0.005) profNotes.extrap.push(head.id || head.line);
+    } else {
+      const r0 = rows[0];
+      if (fin(r0.eps) && Math.abs(r0.eps - EPS_REF) > 0.01) { excluded.push({ line: r0.line, msg: 'single porosity (' + r0.eps + ') ≠ 0.15: TS not usable (add a TS–porosity profile)' }); continue; }
+      ts = mean(rows.map(r => r.TS));
+    }
+    samples.push(Object.assign({}, head, { TS: ts, uid: ++anon }));
+  }
+  return { samples, excluded, profNotes };
+}
+
+/* ---------- levels, repeatability ---------- */
+const frFactor = (s, n) => (fin(s.Fr) && s.Fr > 1 ? Math.pow(s.Fr, n) : 1);
+function levelKey(s) { return s.blender + '|' + (fin(s.N) ? s.N : '') + '|' + s.K.toPrecision(3); }
+function makeLevels(samples) {
+  const m = new Map();
+  for (const s of samples) { const k = levelKey(s); if (!m.has(k)) m.set(k, []); m.get(k).push(s); }
+  return [...m.entries()].map(([key, rows]) => ({ key, rows, x: rows[0].x, mean: mean(rows.map(r => r.TS)), n: rows.length })).sort((a, b) => a.x - b.x);
+}
+function repeatability(levels) {
+  let ss = 0, df = 0; const cvs = [];
+  for (const L of levels) if (L.n >= 2) {
+    const m = L.mean; const v = sum(L.rows.map(r => (r.TS - m) ** 2)); ss += v; df += L.n - 1;
+    cvs.push({ x: L.x, cv: 100 * Math.sqrt(v / (L.n - 1)) / m });
+  }
+  return { sd: df > 0 ? Math.sqrt(ss / df) : NaN, df, cvs };
+}
+
+/* ---------- free exponent n (test of n = 1/2) ---------- */
+function fitNfree(samples) {
+  const fr = samples.filter(s => fin(s.Fr) && s.Fr > 1);
+  const speeds = new Set(fr.map(s => s.N));
+  if (fr.length < 4 || speeds.size < 2) return null;
+  const sse = n => { const x = samples.map(s => s.K * frFactor(s, n)), f = fitExp(x, samples.map(s => s.TS)); return f ? f.sse : Infinity; };
+  let best = { n: 0, c: Infinity };
+  for (let n = 0; n <= 1.5001; n += 0.02) { const c = sse(n); if (c < best.c) best = { n, c }; }
+  if (!isFinite(best.c)) return null;
+  const h = 0.1, a = (sse(best.n + h) + sse(best.n - h) - 2 * best.c) / (2 * h * h);
+  const df = samples.length - 4, s2 = best.c / Math.max(df, 1);
+  const se = a > 0 ? Math.sqrt(s2 / a) : NaN;
+  return { n: best.n, se, profile: Array.from({ length: 31 }, (_, i) => { const n = i * 0.05; return [n, sse(n)]; }) };
+}
+
+/* ---------- suggested levels to add ---------- */
+function suggest(fit, samples, nAssigned) {
+  if (!fit) return { x: [], perBlender: [] };
+  const g = fit.g, xs = samples.map(s => s.x);
+  const ideal = [0, 0.3, 0.7, 1.2, 1.8, 2.6, 3.5, 4.6].map(v => v / g);
+  const miss = ideal.filter(t => t === 0 ? !xs.some(x => x <= 0.12 / g) : !xs.some(x => Math.abs(x - t) <= 0.3 * t));
+  const per = [];
+  const byB = new Map(); for (const s of samples) { if (!byB.has(s.blender)) byB.set(s.blender, []); byB.get(s.blender).push(s); }
+  for (const [b, rows] of byB) {
+    const withR = rows.filter(s => fin(s.R) && s.R > 0 && s.K > 0);
+    if (!withR.length) continue;
+    const kpr = mean(withR.map(s => s.K / s.R)), ff = mean(withR.map(s => frFactor(s, nAssigned)));
+    const N = mean(rows.filter(s => fin(s.N)).map(s => s.N));
+    per.push({ blender: b, kpr: kpr * ff, N, R: miss.map(x => x / (kpr * ff)) });
+  }
+  return { x: miss, perBlender: per };
+}
+
+/* ---------- EVALUATION + CALIBRATION of the blend ---------- */
+function analyzeBlend(recs, nAssigned = 0.5, crit = CRIT) {
+  const out = { checks: [], excluded: [], nAssigned };
+  const add = (id, title, level, msg, kind, action) => out.checks.push({ id, title, level, msg, kind: kind || '', action: action || '' });
+  const d = deriveSamples(recs); out.excluded = d.excluded; out.profNotes = d.profNotes;
+  const samples = d.samples.filter(s => s.stage === 'blend');
+  samples.forEach(s => { s.x = s.K * frFactor(s, nAssigned); });
+  out.samples = samples;
+  if (samples.length < 4) {
+    add('D1', 'Amount of data', 'bad', samples.length + ' usable sample(s): at least 4 are needed to fit 3 parameters.', 'complete', 'Measure at least ' + crit.minLevels + ' K levels.');
+    out.verdict = verdictOf(out.checks); return out;
+  }
+  add('D1', 'Amount of data', 'ok', samples.length + ' usable samples' + (d.excluded.length ? ', ' + d.excluded.length + ' row(s) excluded' : '') + '.');
+  if (d.excluded.length) out.checks[out.checks.length - 1].level = 'warn', out.checks[out.checks.length - 1].action = 'Correct the excluded rows (see detail).';
+  const levels = makeLevels(samples); out.levels = levels;
+  const rep = repeatability(levels); out.rep = rep;
+  const x = samples.map(s => s.x), y = samples.map(s => s.TS);
+  const fit = fitExp(x, y); out.fit = fit;
+  // levels
+  const nl = levels.length;
+  add('D2', 'Distinct K levels', nl >= crit.minLevels ? 'ok' : nl >= crit.minLevelsBad ? 'warn' : 'bad',
+    nl + ' level(s) (target ≥ ' + crit.minLevels + ').', 'complete', nl >= crit.minLevels ? '' : 'Add K levels (see suggestions).');
+  // repeatability
+  const nRep = levels.filter(L => L.n >= 2).length;
+  if (nRep === 0) add('D3', 'Repeatability', 'warn', 'No replicates: measurement noise cannot be estimated directly.', 'complete', 'Replicate at least 3 levels (start of decay, middle, plateau).');
+  else {
+    const cvAll = rep.sd / mean(samples.map(s => s.TS)) * 100; out.cv = cvAll;
+    add('D3', 'Repeatability', cvAll <= crit.cvWarn ? 'ok' : cvAll <= crit.cvBad ? 'warn' : 'bad',
+      'repeatability SD ' + rep.sd.toFixed(3) + ' MPa (CV ≈ ' + cvAll.toFixed(1) + '%, ' + nRep + ' replicated level(s)).', 'redo',
+      cvAll <= crit.cvWarn ? '' : 'Scatter too high: check weighing, blend homogeneity, compression and hardness measurement.');
+  }
+  if (!fit) {
+    add('D4', 'Model fit', 'bad', 'No valid exponential decay can be fitted (TS not decreasing, or missing plateau giving σmin < 0).', 'complete', 'Complete with K close to 0 and high K (plateau), or redo if TS does not decrease.');
+    out.verdict = verdictOf(out.checks); out.suggest = suggest(null, samples, nAssigned); return out;
+  }
+  const st = fitStats(fit, x); out.stats = st;
+  const s = isFinite(rep.sd) && rep.df >= 2 ? rep.sd : st.s; out.noise = s; out.noiseSource = isFinite(rep.sd) && rep.df >= 2 ? 'repeatability' : 'residuals';
+  // anchor and plateau
+  const xmin = Math.min(...x), xmax = Math.max(...x);
+  add('D5', 'Starting point (σmax)', xmin <= 0.15 / fit.g ? 'ok' : 'warn',
+    xmin <= 0.15 / fit.g ? 'minimum K = ' + xmin.toFixed(0) + ' ≤ 0.15/γ: σmax is measured.' : 'minimum K = ' + xmin.toFixed(0) + ': σmax is extrapolated.', 'complete', xmin <= 0.15 / fit.g ? '' : 'Add a level at K ≈ 0 (lubricant added, minimal blending).');
+  const pl = xmax * fit.g;
+  add('D6', 'Plateau (σmin)', pl >= 3 ? 'ok' : pl >= 2 ? 'warn' : 'bad',
+    'maximum K × γ = ' + pl.toFixed(1) + ' (≥ 3: TS within 5% of σmin).', 'complete', pl >= 3 ? '' : 'Add levels at K ≥ ' + Math.round(3.5 / fit.g) + ' to reach the plateau.');
+  const trans = levels.filter(L => L.x * fit.g >= 0.3 && L.x * fit.g <= 2.5).length;
+  add('D7', 'Decay region', trans >= 3 ? 'ok' : trans === 2 ? 'warn' : 'bad', trans + ' level(s) between 0.3/γ and 2.5/γ (target ≥ 3).', 'complete', trans >= 3 ? '' : 'Add levels between K = ' + Math.round(0.3 / fit.g) + ' and ' + Math.round(2.5 / fit.g) + '.');
+  // monotonicity
+  let viol = 0; const vio = [];
+  for (let i = 0; i < levels.length - 1; i++) {
+    const a = levels[i], b = levels[i + 1];
+    if (b.mean - a.mean > 2.5 * s * Math.sqrt(1 / a.n + 1 / b.n)) { viol++; vio.push(Math.round(a.x) + ' → ' + Math.round(b.x)); }
+  }
+  add('D8', 'Monotonic decay', viol === 0 ? 'ok' : viol === 1 ? 'warn' : 'bad', viol === 0 ? 'TS does not increase with K.' : 'Abnormal TS increase between levels: ' + vio.join('; ') + '.', 'redo', viol ? 'Check batch order, sample IDs and measurements at these levels.' : '');
+  // signal-to-noise ratio
+  const snr = (fit.smax - fit.smin) / s; out.snr = snr;
+  add('D9', 'Signal / noise', snr >= crit.snrWarn ? 'ok' : snr >= crit.snrBad ? 'warn' : 'bad', 'decay amplitude / noise = ' + snr.toFixed(1) + ' (target ≥ ' + crit.snrWarn + ').', 'redo', snr >= crit.snrWarn ? '' : 'The signal is hard to distinguish from noise: reduce measurement scatter or choose a more sensitive formulation/lubricant.');
+  // goodness of fit
+  const rmse = Math.sqrt(fit.sse / samples.length); out.rmse = rmse;
+  if (isFinite(rep.sd) && rep.df >= 3) {
+    const lof = st.s / rep.sd; out.lof = lof;
+    add('D10', 'Goodness of fit', lof <= crit.lofWarn ? 'ok' : lof <= crit.lofBad ? 'warn' : 'bad', 'residual SD / repeatability = ' + lof.toFixed(1) + ' (target ≤ ' + crit.lofWarn + ').', 'redo', lof <= crit.lofWarn ? '' : 'The exponential model does not follow the data beyond noise: probable experimental error, or model unsuited to this blend.');
+  } else add('D10', 'Goodness of fit', 'info', 'Cannot be assessed without enough replicates: RMSE = ' + rmse.toFixed(3) + ' MPa.');
+  // parameter uncertainty
+  const rse = 100 * st.se[2] / fit.g; out.rseGamma = rse;
+  add('D11', 'Uncertainty on γ', rse <= crit.seGammaWarn ? 'ok' : rse <= crit.seGammaBad ? 'warn' : 'bad', 'relative standard error of γ = ' + (isFinite(rse) ? rse.toFixed(0) : '?') + '%.', 'complete', rse <= crit.seGammaWarn ? '' : 'Add points in the decay region and/or replicate.');
+  // outliers
+  const outl = [];
+  const resAll = samples.map(sm => sm.TS - predKM(fit, sm.x)), med = a => { const b = [...a].sort((p, q) => p - q), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+  const sRob = samples.length >= 8 ? 1.4826 * med(resAll.map(v => Math.abs(v - med(resAll)))) : s;
+  const sOut = Math.max(Math.min(s, sRob), 0.02); out.sOut = sOut;
+  samples.forEach((sm, i) => { const z = (sm.TS - predKM(fit, sm.x)) / sOut; sm.res = sm.TS - predKM(fit, sm.x); sm.z = z; if (Math.abs(z) > crit.zOut) outl.push(sm); });
+  out.outliers = outl;
+  add('D12', 'Outliers', outl.length === 0 ? 'ok' : outl.length / samples.length > 0.1 ? 'bad' : 'warn',
+    outl.length === 0 ? 'No residual beyond ± ' + crit.zOut + ' robust SDs.' : outl.length + ' point(s) beyond ' + crit.zOut + ' robust SDs: ' + outl.map(o => (o.id || 'line ' + o.line) + ' (K=' + Math.round(o.K) + ', ' + (o.res >= 0 ? '+' : '') + o.res.toFixed(2) + ' MPa)').join('; ') + '.', 'redo',
+    outl.length ? 'Re-measure or redo these samples before using the model.' : '');
+  // profiles
+  if (d.profNotes.n > 0) {
+    const bad = d.profNotes.lowR2.length, ex = d.profNotes.extrap.length, two = d.profNotes.two.length;
+    add('D13', 'TS–porosity profiles', (bad || ex) ? 'warn' : 'ok', d.profNotes.n + ' profile(s): ' + (bad ? bad + ' with residual SD of ln(TS) > 0.12; ' : '') + (ex ? ex + ' with ε = 0.15 outside the measured range; ' : '') + (two ? two + ' with only 2 porosities; ' : '') + (bad || ex || two ? '' : 'all consistent.'), 'redo', (bad || ex) ? 'Measure porosities bracketing 0.15 (e.g. 0.10 to 0.20) and check the linearity of ln(TS) versus ε (Ryshkewitsch–Duckworth model).' : '');
+  }
+  // domain / extension
+  const fr = samples.filter(sm => fin(sm.Fr) && sm.Fr > 1);
+  if (fr.length) {
+    const nf = fitNfree(samples); out.nFit = nf;
+    if (nf) add('D14', 'High-intensity blending (Fr > 1)', Math.abs(nf.n - 0.5) <= 2 * nf.se || !isFinite(nf.se) ? 'ok' : 'warn',
+      'free n = ' + nf.n.toFixed(2) + ' ± ' + (isFinite(nf.se) ? nf.se.toFixed(2) : '?') + ' (assumed n = ½).', 'redo', Math.abs(nf.n - 0.5) <= 2 * nf.se || !isFinite(nf.se) ? '' : 'The ½ exponent of the extended model is not confirmed: discuss n before use.');
+    else add('D14', 'High-intensity blending (Fr > 1)', 'warn', fr.length + ' sample(s) at Fr > 1 but fewer than 2 distinct speeds: n = ½ cannot be checked.', 'complete', 'Measure at least 2 speeds with Fr > 1.');
+  } else if (samples.some(sm => !fin(sm.Fr))) add('D14', 'Blending intensity', 'info', 'Radius or speed missing for some samples: Fr not computed (n = 0 applied, plain KM model).');
+  out.suggest = suggest(fit, samples, nAssigned);
+  out.verdict = verdictOf(out.checks);
+  return out;
+}
+function verdictOf(checks) {
+  if (checks.some(c => c.level === 'bad' && c.kind === 'redo')) return { code: 'redo', label: 'To redo' };
+  if (checks.some(c => c.level === 'bad' && c.kind === 'complete')) return { code: 'complete', label: 'To complete' };
+  if (checks.some(c => c.level === 'warn')) return { code: 'caveat', label: 'Usable with caveats' };
+  return { code: 'ok', label: 'Usable' };
+}
+
+/* ---------- validation of the blend model ---------- */
+function looByLevel(an) {
+  const out = [];
+  for (const L of an.levels) {
+    const keep = an.samples.filter(s => levelKey(s) !== L.key);
+    const f = fitExp(keep.map(s => s.x), keep.map(s => s.TS));
+    out.push({ x: L.x, meas: L.mean, pred: f ? predKM(f, L.x) : NaN, n: L.n });
+  }
+  return out;
+}
+function metrics(pairs) { // [{meas,pred}]
+  const e = pairs.filter(p => fin(p.pred)).map(p => p.pred - p.meas);
+  if (!e.length) return { n: 0, rmse: NaN, mae: NaN, max: NaN, bias: NaN };
+  return { n: e.length, rmse: Math.sqrt(mean(e.map(v => v * v))), mae: mean(e.map(Math.abs)), max: Math.max(...e.map(Math.abs)), bias: mean(e) };
+}
+function externalBlend(an, validRecs, nAssigned) {
+  if (!an.fit) return null;
+  const d = deriveSamples(validRecs).samples.filter(s => s.stage === 'blend');
+  const rows = d.map(s => { s.x = s.K * frFactor(s, nAssigned); const p = predKM(an.fit, s.x), ci = predCI(an.fit, an.stats, s.x); return { s, x: s.x, K: s.K, meas: s.TS, pred: p, ci, err: p - s.TS }; });
+  return rows;
+}
+function verdictValidation(rows, sd, tol, crit = CRIT) {
+  if (!rows || !rows.length) return null;
+  const m = metrics(rows), inTol = rows.filter(r => Math.abs(r.err) <= tol).length;
+  const ratio = isFinite(sd) ? m.rmse / sd : NaN;
+  let code, label;
+  if (inTol === rows.length) { code = 'ok'; label = 'Validated'; }
+  else if (inTol / rows.length >= 0.8 && (!isFinite(ratio) || ratio <= crit.valRatio * 1.5)) { code = 'caveat'; label = 'Validated with caveats'; }
+  else { code = 'redo'; label = 'Not validated'; }
+  return { code, label, m, inTol, n: rows.length, ratio, tol };
+}
+
+/* ---------- feed frame ---------- */
+const kff = r => 2 * Math.PI * r.rp * (r.ffrpm / 60) * r.tF * r.Np;
+function ffSigmaB(an, rec, nAssigned) { const fx = frFactor(rec, nAssigned); return predKM(an.fit, rec.K * fx); }
+function fitLambda(rows) { // rows: {Kff, sB, sF}, common smin
+  return null;
+}
+function analyzeFF(recs, an, nAssigned = 0.5, crit = CRIT) {
+  const out = { checks: [] };
+  const add = (id, title, level, msg, kind, action) => out.checks.push({ id, title, level, msg, kind: kind || '', action: action || '' });
+  if (!an || !an.fit) { add('F0', 'Blend model required', 'bad', 'The feed frame is calibrated on top of a valid blend model.', 'complete', 'Calibrate the blend first.'); out.verdict = verdictOf(out.checks); return out; }
+  const d = deriveSamples(recs).samples.filter(s => s.stage === 'ff');
+  const smin = an.fit.smin;
+  const rows = d.map(s => ({ s, Kff: kff(s), sB: ffSigmaB(an, s, nAssigned), sF: s.TS, cond: s.K.toPrecision(3) + '|' + s.ffrpm + '|' + s.tF + '|' + s.Np }));
+  out.rows = rows;
+  if (rows.length < 3) { add('F1', 'Amount of data', 'bad', rows.length + ' feed-frame sample(s).', 'complete', 'At least 2 K levels × 3 paddle speeds (≥ 2 replicates).'); out.verdict = verdictOf(out.checks); return out; }
+  const conds = new Map(); rows.forEach(r => { if (!conds.has(r.cond)) conds.set(r.cond, []); conds.get(r.cond).push(r); });
+  const nK = new Set(rows.map(r => r.s.K.toPrecision(3))).size, nKff = new Set(rows.map(r => r.Kff.toPrecision(3))).size;
+  out.conds = [...conds.values()];
+  add('F1', 'Experimental design', conds.size >= 6 && nK >= 2 && nKff >= 3 ? 'ok' : conds.size >= 3 && nKff >= 2 ? 'warn' : 'bad',
+    conds.size + ' condition(s), ' + nK + ' blend K value(s), ' + nKff + ' K_FF value(s) (target: ≥ 2 K × 3 speeds).', 'complete', conds.size >= 6 && nK >= 2 && nKff >= 3 ? '' : 'Complete the design: at least 2 K × 3 paddle speeds, with K_FF well spread.');
+  const nrep = [...conds.values()].filter(c => c.length >= 2).length;
+  let sd = NaN;
+  if (nrep) { let ss = 0, df = 0; for (const c of conds.values()) if (c.length >= 2) { const m = mean(c.map(r => r.sF)); ss += sum(c.map(r => (r.sF - m) ** 2)); df += c.length - 1; } sd = Math.sqrt(ss / df); out.sd = sd; out.sdDf = df; }
+  add('F2', 'Repeatability', nrep >= Math.ceil(conds.size / 2) ? 'ok' : nrep ? 'warn' : 'warn', nrep ? nrep + ' replicated condition(s), SD ' + sd.toFixed(3) + ' MPa.' : 'No replicated condition.', 'complete', nrep >= Math.ceil(conds.size / 2) ? '' : 'Replicate at least half of the conditions.');
+  // ratio diagnostic
+  const usable = rows.filter(r => r.sB - smin > 0);
+  const ratios = usable.map(r => (r.sF - smin) / (r.sB - smin));
+  const nLow = ratios.filter(v => v < 0.03).length, nHigh = ratios.filter(v => v > 1.1).length;
+  add('F3', 'Available information', (nLow + nHigh) / Math.max(1, usable.length) > 0.4 ? 'warn' : 'ok',
+    nLow + ' point(s) already at the plateau (σF ≈ σmin) and ' + nHigh + ' point(s) above σB: little information on λFF.', 'complete', (nLow + nHigh) / Math.max(1, usable.length) > 0.4 ? 'Use blends with low K, where the gap σB − σmin is large.' : '');
+  // 1D fit of lambda
+  const cost = ll => { const l = Math.exp(ll); let sse = 0; for (const r of rows) { const e = r.sF - (smin + (r.sB - smin) * Math.exp(-l * r.Kff)); sse += e * e; } return sse; };
+  const kmax = Math.max(...rows.map(r => r.Kff));
+  let a = Math.log(1e-4 / kmax), b = Math.log(1e3 / kmax), bi = a, bc = Infinity;
+  for (let i = 0; i <= 300; i++) { const v = a + (b - a) * i / 300, c = cost(v); if (c < bc) { bc = c; bi = v; } }
+  a = bi - (b - a) / 300; b = bi + (b - a) / 300 * 1; const gr = 0.6180339887;
+  let c1 = b - gr * (b - a), c2 = a + gr * (b - a), f1 = cost(c1), f2 = cost(c2);
+  for (let k = 0; k < 60; k++) { if (f1 < f2) { b = c2; c2 = c1; f2 = f1; c1 = b - gr * (b - a); f1 = cost(c1); } else { a = c1; c1 = c2; f1 = f2; c2 = a + gr * (b - a); f2 = cost(c2); } }
+  const lam = Math.exp((a + b) / 2), sse = cost((a + b) / 2), n = rows.length;
+  let JJ = 0; rows.forEach(r => { const j = -(r.sB - smin) * r.Kff * Math.exp(-lam * r.Kff); JJ += j * j; });
+  const s = Math.sqrt(sse / Math.max(n - 1, 1)), se = s / Math.sqrt(JJ);
+  out.lam = lam; out.lamSe = se; out.rmse = Math.sqrt(sse / n); out.s = s; out.smin = smin;
+  const rse = 100 * se / lam; out.rse = rse;
+  add('F4', 'Uncertainty on λFF', rse <= crit.ffSeWarn ? 'ok' : rse <= crit.ffSeBad ? 'warn' : 'bad', 'λFF = ' + lam.toExponential(2) + ' m⁻¹, relative standard error ' + rse.toFixed(0) + '%.', 'complete', rse <= crit.ffSeWarn ? '' : 'Extend the K_FF range (speeds, residence times) and replicate.');
+  // homogeneity of lambda across conditions
+  const lc = [];
+  for (const c of conds.values()) { const sb = c[0].sB, mf = mean(c.map(r => r.sF)), ratio = (mf - smin) / (sb - smin); if (sb - smin > 0 && ratio > 0.05 && ratio < 0.98) lc.push({ cond: c, lam: -Math.log(ratio) / c[0].Kff, Kff: c[0].Kff, K: c[0].s.K }); }
+  out.lamByCond = lc;
+  if (lc.length >= 3) {
+    const cv = 100 * Math.sqrt(sum(lc.map(v => (v.lam - mean(lc.map(w => w.lam))) ** 2)) / (lc.length - 1)) / mean(lc.map(v => v.lam)); out.lamCv = cv;
+    add('F5', 'A single λFF for all conditions', cv <= crit.ffLamCvWarn ? 'ok' : cv <= crit.ffLamCvBad ? 'warn' : 'bad', 'λFF scatter between conditions: CV = ' + cv.toFixed(0) + '% (' + lc.length + ' informative conditions).', 'redo', cv <= crit.ffLamCvWarn ? '' : 'The single-λFF assumption is not supported: redo the extreme conditions or restrict the range of use.');
+  } else add('F5', 'A single λFF for all conditions', 'info', 'Fewer than 3 informative conditions: assumption cannot be tested.');
+  // leave-one-condition-out cross-validation
+  const loco = [];
+  for (const [key, c] of conds) {
+    const keep = rows.filter(r => r.cond !== key);
+    if (keep.length < 2) continue;
+    const cst = ll => { const l = Math.exp(ll); return sum(keep.map(r => (r.sF - (smin + (r.sB - smin) * Math.exp(-l * r.Kff))) ** 2)); };
+    let lo = Math.log(1e-4 / kmax), hi = Math.log(1e3 / kmax), bb = lo, bcc = Infinity;
+    for (let i = 0; i <= 300; i++) { const v = lo + (hi - lo) * i / 300, cc = cst(v); if (cc < bcc) { bcc = cc; bb = v; } }
+    const l = Math.exp(bb);
+    c.forEach(r => loco.push({ meas: r.sF, pred: smin + (r.sB - smin) * Math.exp(-l * r.Kff), Kff: r.Kff, id: r.s.id }));
+  }
+  out.loco = loco; out.locoM = metrics(loco);
+  out.verdict = verdictOf(out.checks);
+  return out;
+}
+const predFF = (an, ff, K, rpm, rp, tF, Np, nAssigned) => { const Kf = 2 * Math.PI * rp * rpm / 60 * tF * Np; const sB = predKM(an.fit, K); return an.fit.smin + (sB - an.fit.smin) * Math.exp(-ff.lam * Kf); };
+function rpmMax(an, ff, K, tsMin, rp, tF, Np) {
+  const sB = predKM(an.fit, K), smin = an.fit.smin;
+  if (!(tsMin > smin && tsMin < sB)) return tsMin >= sB ? 0 : Infinity;
+  const Kf = -Math.log((tsMin - smin) / (sB - smin)) / ff.lam;
+  return Kf * 60 / (2 * Math.PI * rp * tF * Np);
+}
+
+/* ---------- groups ---------- */
+function groupsOf(recs) {
+  const m = new Map();
+  for (const r of recs) { if (!m.has(r.group)) m.set(r.group, { name: r.group, form: r.form, lub: r.lub, calib: 0, valid: 0 }); m.get(r.group)[r.role]++; }
+  return [...m.values()];
+}
+
+/* ---------- example datasets (fictitious) ---------- */
+function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function genExample(kind) {
+  const R0 = rng(kind === 'complet' ? 42 : kind === 'completer' ? 7 : 99);
+  const gauss = () => Math.sqrt(-2 * Math.log(R0() + 1e-12)) * Math.cos(2 * Math.PI * R0());
+  const COLS = ['id', 'formulation', 'lubricant_pct', 'stage', 'blender', 'blender_type', 'role', 'V_cm3', 'H', 'N_rpm', 't_min', 'R_rev', 'radius_m', 'porosity', 'TS_MPa', 'blend_K', 'ff_rpm', 'rp_m', 'tF_s', 'Np'];
+  const rows = [];
+  const push = o => rows.push(COLS.map(c => (o[c] === undefined ? '' : o[c])).join(','));
+  const km = (x, P) => P.smin + (P.smax - P.smin) * Math.exp(-P.g * x);
+  const F1 = { smax: 4.6, smin: 1.4, g: 0.0025 }, F2 = { smax: 3.9, smin: 2.2, g: 0.0011 }, F1b = { smax: 4.2, smin: 1.0, g: 0.0042 };
+  const prof = (id, base, P, x, sig) => { const b = 8.5, ts = km(x, P); for (const e of [0.10, 0.13, 0.17, 0.20]) push({ ...base, id, porosity: e, TS_MPa: (ts * Math.exp(b * (0.15 - e)) * Math.exp(gauss() * 0.05)).toFixed(3) }); };
+  const bin = { formulation: 'F1 MCC-lactose', lubricant_pct: 1, stage: 'blend', blender: 'bin_1L', role: 'calib', V_cm3: 1000, H: 0.5, N_rpm: 20, radius_m: 0.16 };
+  if (kind === 'complet') {
+    [0, 10, 20, 40, 80, 160, 320, 640].forEach(R => ['a', 'b'].forEach(rp => prof('L' + R + rp, { ...bin, R_rev: R }, F1, 5 * R)));
+    const mini = { ...bin, blender: 'mini_blender', V_cm3: 1000, H: 0.2, radius_m: 0.12 };
+    const plan = { 100: [0.25, 0.5, 1, 2, 4], 200: [0.1, 0.25, 0.5, 1, 2], 300: [0.05, 0.1, 0.25, 0.5, 1] };
+    for (const rpm in plan) plan[rpm].forEach(t => { const R = rpm * t, Fr = Math.pow(2 * Math.PI * rpm / 60, 2) * 0.12 / G; push({ ...mini, id: 'M' + rpm + '-' + t, N_rpm: rpm, t_min: t, TS_MPa: (km(2 * R * Math.sqrt(Fr), F1) + gauss() * 0.075).toFixed(3) }); });
+    const prod = { ...bin, blender: 'prod_100L', role: 'valid', V_cm3: 100000, H: 0.5, N_rpm: 15, radius_m: 0.5 };
+    [5, 12, 25, 50, 100].forEach(R => push({ ...prod, id: 'P' + R, R_rev: R, TS_MPa: (km(23.2079 * R, F1) + gauss() * 0.075).toFixed(3) }));
+    [0, 10, 20, 40, 80, 160, 320, 640].forEach(R => ['a', 'b'].forEach(rp => push({ ...bin, formulation: 'F2 DCP', id: 'D' + R + rp, R_rev: R, TS_MPa: (km(5 * R, F2) + gauss() * 0.075).toFixed(3) })));
+    [0, 20, 80, 160, 320, 640].forEach(R => push({ ...bin, role: 'valid', lubricant_pct: 2, id: 'X' + R, R_rev: R, TS_MPa: (km(5 * R, F1b) + gauss() * 0.075).toFixed(3) }));
+    const ff = { formulation: 'F1 MCC-lactose', lubricant_pct: 1, stage: 'ff', blender: 'bin_1L', role: 'calib', rp_m: 0.05, tF_s: 20, Np: 10 };
+    const kf = r => 2 * Math.PI * 0.05 * r / 60 * 20 * 10, lam = 0.02;
+    const ffts = (K, r) => (F1.smin + (km(K, F1) - F1.smin) * Math.exp(-lam * kf(r)) + gauss() * 0.08).toFixed(3);
+    [[100, 20], [100, 50], [100, 80], [300, 20], [300, 50], [300, 80], [50, 50], [200, 50], [800, 50]].forEach(([K, r]) => [1, 2].forEach(j => push({ ...ff, id: 'FF' + K + '-' + r + '-' + j, blend_K: K, ff_rpm: r, TS_MPa: ffts(K, r) })));
+    [[150, 35], [100, 65]].forEach(([K, r]) => push({ ...ff, role: 'valid', id: 'FFV' + K + '-' + r, blend_K: K, ff_rpm: r, TS_MPa: ffts(K, r) }));
+  } else if (kind === 'completer') {
+    [0, 10, 20, 40, 80].forEach(R => push({ ...bin, id: 'L' + R, R_rev: R, TS_MPa: (km(5 * R, F1) + gauss() * 0.08).toFixed(3) }));
+  } else {
+    [0, 10, 20, 40, 80, 160, 320, 640].forEach(R => ['a', 'b'].forEach(rp => {
+      let ts = km(5 * R, F1) + gauss() * 0.22;
+      if (R === 640 && rp === 'a') ts = 3.1; if (R === 160 && rp === 'b') ts = 4.9; if (R === 80 && rp === 'a') ts += 0.8;
+      push({ ...bin, id: 'L' + R + rp, R_rev: R, TS_MPa: Math.max(ts, 0.3).toFixed(3) });
+    }));
+  }
+  return COLS.join(',') + '\n' + rows.join('\n') + '\n';
+}
+const TEMPLATE = genExample('completer');
+
+if (false) module.exports = { CRIT, parseTable, autoMap, buildRecords, deriveSamples, analyzeBlend, analyzeFF, looByLevel, metrics, externalBlend, verdictValidation, predKM, predCI, invKM, groupsOf, genExample, fitExp, fitStats, predFF, rpmMax, frFactor, levelKey, kff, FIELDS, tq, mean, sum, fin };
+
+const TEMPLATE_XLSX_B64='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';
+
+</script>
+<script>
+/* ===== Interface ===== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const f = (v, d = 2) => fin(v) ? v.toFixed(d).replace('-', '−') : '–';
+const STEPS = [['procedure', 'Procedure'], ['donnees', 'Data'], ['evaluation', 'Evaluation'], ['calibration', 'Calibration'], ['validation', 'Validation'], ['utilisation', 'Use'], ['rapport', 'Report']];
+const RANK = { ok: 0, caveat: 1, complete: 2, redo: 3 };
+const VTXT = { ok: 'Usable', caveat: 'Usable with caveats', complete: 'To complete', redo: 'To redo' };
+const S = { raw: '', name: '', tbl: null, map: null, recs: [], issues: [], groups: [], group: null, vgroup: null, crit: Object.assign({}, CRIT), step: 'procedure', tol: null, kref: null, an: null, ff: null, gAn: {}, u: null, msg: '', loadErr: '' };
+let dl = null;
+
+/* ---------- SVG charts ---------- */
+let chartId = 0;
+function niceTicks(lo, hi, n = 6) {
+  const span = hi - lo, st0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(st0))), nr = st0 / mag;
+  const st = (nr < 1.5 ? 1 : nr < 3 ? 2 : nr < 7 ? 5 : 10) * mag, t = [];
+  for (let v = Math.ceil(lo / st - 1e-9) * st; v <= hi + 1e-9; v += st) t.push(+v.toPrecision(12));
+  return t;
+}
+function chart(o) {
+  const W = o.w || 600, H = o.h || 320, m = { l: 54, r: 14, t: 12, b: 44 }, iw = W - m.l - m.r, ih = H - m.t - m.b, id = 'cl' + (++chartId);
+  const [x0, x1] = o.xlim, [y0, y1] = o.ylim, X = v => m.l + (v - x0) / (x1 - x0) * iw, Y = v => m.t + ih - (v - y0) / (y1 - y0) * ih;
+  let s = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${esc(o.alt || 'chart')}"><defs><clipPath id="${id}"><rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}"/></clipPath></defs>`;
+  const decOf = a => { const st = a.length > 1 ? Math.abs(a[1] - a[0]) : 1; return st >= 1 ? 0 : Math.min(4, Math.ceil(-Math.log10(st) - 1e-9)); };
+  const yt = niceTicks(y0, y1, 5), xt = niceTicks(x0, x1, 6), yd = decOf(yt), xd = decOf(xt);
+  for (const t of yt) s += `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${Y(t)}" y2="${Y(t)}"/><text class="tick" x="${m.l - 6}" y="${Y(t) + 3.5}" text-anchor="end">${f(t, yd)}</text>`;
+  for (const t of xt) s += `<line class="grid" x1="${X(t)}" x2="${X(t)}" y1="${m.t}" y2="${m.t + ih}"/><text class="tick" x="${X(t)}" y="${m.t + ih + 15}" text-anchor="middle">${Math.abs(t) >= 10000 ? t / 1000 + ' k' : f(t, xd)}</text>`;
+  s += `<g clip-path="url(#${id})">`;
+  for (const q of o.series) {
+    const cl = `var(--${q.c || 'c1'})`;
+    if (q.t === 'span') s += `<rect x="${X(Math.max(q.x0, x0))}" y="${m.t}" width="${Math.max(0, X(Math.min(q.x1, x1)) - X(Math.max(q.x0, x0)))}" height="${ih}" style="fill:${cl}" opacity="${q.op || .1}"/>` + (q.label && X(Math.min(q.x1, x1)) - X(Math.max(q.x0, x0)) > 70 ? `<text class="zone" x="${X(Math.max(q.x0, x0)) + 4}" y="${m.t + 12}">${esc(q.label)}</text>` : '');
+    else if (q.t === 'band') { const up = q.x.map((v, i) => `${X(v)},${Y(q.hi[i])}`), dn = q.x.map((v, i) => `${X(v)},${Y(q.lo[i])}`).reverse(); s += `<polygon points="${up.concat(dn).join(' ')}" style="fill:${cl}" opacity=".18"/>`; }
+    else if (q.t === 'line') s += `<polyline fill="none" style="stroke:${cl}" stroke-width="${q.w || 2}" ${q.dash ? 'stroke-dasharray="5 4"' : ''} points="${q.x.map((v, i) => `${X(v)},${Y(q.y[i])}`).join(' ')}"/>`;
+    else if (q.t === 'h') s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(q.y)}" y2="${Y(q.y)}" style="stroke:${cl}" stroke-dasharray="4 4"/>` + (q.label ? `<text class="zone" style="fill:${cl}" x="${W - m.r - 4}" y="${Y(q.y) - 4}" text-anchor="end">${esc(q.label)}</text>` : '');
+    else if (q.t === 'v') s += `<line y1="${m.t}" y2="${m.t + ih}" x1="${X(q.x)}" x2="${X(q.x)}" style="stroke:${cl}" stroke-dasharray="${q.dash || '4 4'}"/>` + (q.label ? `<text class="zone" style="fill:${cl}" x="${X(q.x) + 3}" y="${m.t + ih - 4}">${esc(q.label)}</text>` : '');
+    else if (q.t === 'pts') q.x.forEach((v, i) => {
+      if (!fin(q.y[i])) return; const cx = X(v), cy = Y(q.y[i]), r = q.r || 3.6;
+      if (q.e) s += `<line x1="${cx}" x2="${cx}" y1="${Y(q.y[i] - q.e)}" y2="${Y(q.y[i] + q.e)}" style="stroke:${cl}" stroke-width="1"/>`;
+      if (q.shape === 's') s += `<rect x="${cx - r}" y="${cy - r}" width="${2 * r}" height="${2 * r}" style="fill:${q.hollow ? 'none' : cl};stroke:${cl}" stroke-width="1.4"/>`;
+      else if (q.shape === 'd') s += `<path d="M${cx},${cy - r - 1}L${cx + r + 1},${cy}L${cx},${cy + r + 1}L${cx - r - 1},${cy}Z" style="fill:${q.hollow ? 'none' : cl};stroke:${cl}" stroke-width="1.4"/>`;
+      else s += `<circle cx="${cx}" cy="${cy}" r="${r}" style="fill:${q.hollow ? 'none' : cl};stroke:${cl}" stroke-width="1.4"/>`;
+    });
+  }
+  s += `</g><line class="axis" x1="${m.l}" x2="${m.l}" y1="${m.t}" y2="${m.t + ih}"/><line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${m.t + ih}" y2="${m.t + ih}"/>`;
+  s += `<text class="alabel" x="${m.l + iw / 2}" y="${H - 6}" text-anchor="middle">${esc(o.xl || '')}</text><text class="alabel" transform="translate(13 ${m.t + ih / 2}) rotate(-90)" text-anchor="middle">${esc(o.yl || '')}</text></svg>`;
+  const leg = (o.legend || []).map(l => `<span class="lg"><i class="sw ${l.shape || 'o'}" style="--sc:var(--${l.c})"></i>${esc(l.label)}</span>`).join('');
+  return `<figure class="fig">${s}${leg ? `<figcaption class="legend">${leg}</figcaption>` : ''}</figure>`;
+}
+const BCOL = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'];
+function blenderColors(samples) { const m = {}; let i = 0; for (const s of samples) if (!(s.blender in m)) m[s.blender] = BCOL[i++ % 6]; return m; }
+function curveX(xmax, n = 160) { return Array.from({ length: n + 1 }, (_, i) => xmax * i / n); }
+
+
+/* ---------- reading an .xlsx workbook (no library) ---------- */
+async function inflateRaw(u8) {
+  if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot read .xlsx files: export the “Data” sheet as CSV.');
+  const ds = new DecompressionStream('deflate-raw');
+  return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(ds)).arrayBuffer());
+}
+async function unzip(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf); let e = u8.length - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('Unreadable .xlsx file.');
+  const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const files = {}, td = new TextDecoder();
+  for (let i = 0; i < n; i++) {
+    const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lho = dv.getUint32(p + 42, true);
+    const name = td.decode(u8.subarray(p + 46, p + 46 + nl)), l2 = dv.getUint16(lho + 26, true), x2 = dv.getUint16(lho + 28, true);
+    files[name] = { method: dv.getUint16(p + 10, true), size: dv.getUint32(p + 20, true), start: lho + 30 + l2 + x2 }; p += 46 + nl + xl + cl;
+  }
+  return async name => { const fl = files[name]; if (!fl) return null; const d = u8.subarray(fl.start, fl.start + fl.size); return td.decode(fl.method === 0 ? d : await inflateRaw(d)); };
+}
+async function xlsxToText(buf) {
+  const rd = await unzip(buf), dp = new DOMParser(), xml = s => dp.parseFromString(s, 'application/xml');
+  const wbx = xml(await rd('xl/workbook.xml')), rels = xml(await rd('xl/_rels/workbook.xml.rels'));
+  const sheets = [...wbx.getElementsByTagName('sheet')].map(sh => ({ name: sh.getAttribute('name'), rid: sh.getAttribute('r:id') || sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') }));
+  const target = rid => { const r = [...rels.getElementsByTagName('Relationship')].find(x => x.getAttribute('Id') === rid); if (!r) return null; const t = r.getAttribute('Target'); return t.startsWith('/') ? t.slice(1) : 'xl/' + t; };
+  const pick = sheets.find(s => /^data$/i.test(s.name)) || sheets.find(s => /data/i.test(s.name) && !/instruction|example|plan/i.test(s.name)) || sheets.find(s => !/instruction|example|plan/i.test(s.name)) || sheets[0];
+  const ssx = await rd('xl/sharedStrings.xml'), shared = ssx ? [...xml(ssx).getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
+  const sx = await rd(target(pick.rid)); if (!sx) throw new Error('Data sheet not found.');
+  const rows = []; let maxc = 0;
+  for (const rw of xml(sx).getElementsByTagName('row')) {
+    const arr = [];
+    for (const c of rw.getElementsByTagName('c')) {
+      const ref = c.getAttribute('r') || '', col = ref.replace(/[0-9]/g, ''); let idx = 0; for (const ch of col) idx = idx * 26 + (ch.charCodeAt(0) - 64); idx--;
+      const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0], is = c.getElementsByTagName('is')[0];
+      let val = '';
+      if (t === 's' && v) val = shared[Number(v.textContent)] || ''; else if (t === 'inlineStr' && is) val = [...is.getElementsByTagName('t')].map(x => x.textContent).join(''); else if (v) val = v.textContent;
+      if (idx >= 0) { arr[idx] = String(val).replace(/[\t\r\n]+/g, ' '); maxc = Math.max(maxc, idx + 1); }
+    }
+    rows.push(arr);
+  }
+  return { text: rows.map(r => Array.from({ length: maxc }, (_, i) => r[i] || '').join('\t')).join('\n'), sheet: pick.name };
+}
+async function loadFile(fl) {
+  try {
+    if (/\.xlsx$/i.test(fl.name)) { const r = await xlsxToText(await fl.arrayBuffer()); load(r.text, fl.name + ' (sheet ' + r.sheet + ')'); }
+    else load(await fl.text(), fl.name);
+  } catch (e) { S.loadErr = e.message || 'Could not read the file.'; render(); }
+}
+function b64bytes(b) { const bin = atob(b), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+
+/* ---------- state and computations ---------- */
+function load(text, name) {
+  S.loadErr = '';
+  const t = parseTable(text);
+  if (!t) { S.loadErr = 'No data rows found: fill in the “Data” sheet of the template from row 2, then re-import the file.'; render(); return; }
+  S.raw = text; S.name = name; S.tbl = t; S.map = autoMap(t.header); rebuild(); if (S.step === 'procedure') S.step = 'donnees'; render();
+}
+function rebuild() {
+  const b = buildRecords(S.tbl, S.map); S.recs = b.recs; S.issues = b.issues; S.groups = groupsOf(S.recs);
+  const cand = S.groups.filter(g => g.calib > 0).sort((a, b) => b.calib - a.calib);
+  if (!S.group || !S.groups.some(g => g.name === S.group)) S.group = cand.length ? cand[0].name : null;
+  S.vgroup = null; S.tol = null; S.kref = null; S.u = null; analyze();
+}
+const calibRecs = g => S.recs.filter(r => r.group === g && r.role === 'calib');
+function analyze() {
+  S.an = S.ff = null; S.gAn = {};
+  if (!S.group) return;
+  const cr = calibRecs(S.group), bl = cr.filter(r => r.stage === 'blend');
+  S.an = analyzeBlend(bl, 0.5, S.crit);
+  const ffr = cr.filter(r => r.stage === 'ff');
+  if (ffr.length) S.ff = analyzeFF(ffr, S.an, 0.5, S.crit);
+  for (const g of S.groups) { const r = calibRecs(g.name).filter(x => x.stage === 'blend'); if (r.length >= 4) S.gAn[g.name] = analyzeBlend(r, 0.5, S.crit); }
+}
+const okFit = () => S.an && S.an.fit && S.an.stats;
+function overall() {
+  const vs = [S.an && S.an.verdict, S.ff && S.ff.verdict].filter(Boolean);
+  if (!vs.length) return null; return vs.reduce((a, b) => RANK[b.code] > RANK[a.code] ? b : a);
+}
+function noise() { return S.an && fin(S.an.noise) ? S.an.noise : NaN; }
+function tolerance() { if (fin(S.tol)) return S.tol; const n = noise(); return fin(n) ? Math.max(0.05, Math.round(2 * n * 100) / 100) : 0.15; }
+
+/* ---------- HTML building blocks ---------- */
+const pill = (lv) => `<span class="pill ${lv}">${{ ok: 'OK', warn: 'Caveat', bad: 'Blocking', info: 'Info' }[lv]}</span>`;
+function banner(code, title, text) { return `<div class="banner ${code}"><div class="bt">${esc(title)}</div><div class="bx">${text}</div></div>`; }
+function checksTable(checks) {
+  return `<div class="tablewrap"><table class="checks"><thead><tr><th>Check</th><th>Status</th><th>Finding</th><th>Action</th></tr></thead><tbody>` +
+    checks.map(c => `<tr class="lv-${c.level}"><td>${esc(c.title)}</td><td>${pill(c.level)}</td><td>${esc(c.msg)}</td><td>${esc(c.action || '')}</td></tr>`).join('') + `</tbody></table></div>`;
+}
+function table(head, rows, cls = '') { return `<div class="tablewrap"><table class="${cls}"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`; }
+function groupSelect(id, val, opts) { return `<select id="${id}" data-bind="${id}">${opts.map(o => `<option value="${esc(o)}" ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`; }
+const noData = '<p class="empty">Load data first (step 2).</p>';
+const noModel = '<p class="empty">No blend model could be fitted for this group: see the “Evaluation” step.</p>';
+
+
+/* ---------- step 0: procedure ---------- */
+function viewProc() {
+  return `<section class="card hero"><h2>Procedure: what to measure, in which order, and how to record it</h2>
+  <p class="lead">Four series of experiments are enough to calibrate, validate and use the lubrication models. Run the experiments, fill in the Excel template, then import it: the app evaluates your data and tells you whether to complete or redo them.</p>
+  <ol class="flow"><li><b>Blend</b><span>batches at several K levels</span></li><li><b>Compress and measure</b><span>TS at several porosities</span></li><li><b>Fill in</b><span>the Excel template</span></li><li><b>Import</b><span>into the app, Data step</span></li></ol>
+  <div class="row"><button class="btn primary" data-act="xlsxdl">Download the Excel template (.xlsx)</button><button class="btn" data-act="tplcopy">Copy the CSV template</button><button class="btn ghost" data-act="step" data-k="donnees">Import my data →</button></div>
+  <div class="flash" role="status">${esc(S.msg)}</div>
+  <p class="small">The workbook has four sheets: <b>Instructions</b> (how to fill in, TS and porosity calculations, column dictionary), <b>Data</b> (to fill in), <b>Filled example</b> and <b>Experiment plan</b> (computes the revolutions and times to test from V, H and N).</p></section>
+  <section class="card"><h2>1. Experiments to run</h2>${table(['Series', 'When', 'Minimum design', 'What it gives'], [
+    ['<b>A. Lubrication curve</b> in the lab', 'always', '6 to 8 K levels (increasing R): one unblended (t = 0), 3 to 4 in the decay, 2 on the plateau. Duplicates on at least 3 levels. 3 to 4 porosities per sample, from 0.10 to 0.20.', 'σmax, σmin, γ, β (KM model)'],
+    ['<b>B. High intensity</b>', 'if mini-blender or Fr &gt; 1', 'at least 3 speeds, 4 to 5 times per speed, plus an unblended point. Record the blender radius.', 'check of n = ½, transfer to a bin'],
+    ['<b>C. Feed frame</b>', 'if the feed frame is studied', 'at least 2 blend K levels × 3 paddle speeds, 2 tablets per condition. Measure the residence time.', 'λFF, paddle-speed window'],
+    ['<b>D. Validation batches</b>', 'always', '3 to 5 batches at another scale or in another blender, set at the predicted revolutions; 2 feed-frame batches. Mark them <code>role = valid</code>.', 'verdict “validated / not validated”']])}
+  <p class="small">To choose the R values of series A, use the “Experiment plan” sheet of the Excel template: for your blender it gives the revolutions and time of each level from a provisional γ.</p></section>
+  <section class="card"><h2>2. What to record</h2>${table(['Item', 'Excel column', 'How'], [
+    ['Identification', '<code>id</code>, <code>formulation</code>, <code>lubricant_pct</code>, <code>role</code>', 'one id per sample; same id on several rows for a TS–porosity profile'],
+    ['Blending process', '<code>V_cm3</code>, <code>H</code>, <code>N_rpm</code>, <code>t_min</code> (or <code>R_rev</code>), <code>radius_m</code>', 'volume, headspace (1 − powder / volume), speed, time; radius if high intensity'],
+    ['Tensile strength', '<code>TS_MPa</code>', 'TS = 2F / (π·D·t): F breaking force (N), D diameter and t thickness (mm)'],
+    ['Tablet porosity', '<code>porosity</code>', 'ε = 1 − ρ<sub>tablet</sub> / ρ<sub>true</sub>, with ρ<sub>tablet</sub> = mass / (π·D²·t/4)'],
+    ['Feed frame', '<code>stage = ff</code>, <code>blend_K</code>, <code>ff_rpm</code>, <code>rp_m</code>, <code>tF_s</code>, <code>Np</code>', 'blend K, paddle speed and radius, residence time, number of paddles']])}</section>
+  <section class="card"><h2>3. What makes the data usable</h2><ul class="rules">
+    <li>At least <b>6 K levels</b>, including one unblended and at least two on the plateau (K at least 3/γ).</li>
+    <li>At least <b>3 levels replicated</b> in duplicate: without replicates, the measurement noise is unknown.</li>
+    <li>Porosities that <b>bracket 0.15</b> (e.g. 0.10 to 0.20), not a single porosity different from 0.15.</li>
+    <li>A repeatability scatter <b>below 10%</b> (CV), and a TS that does not increase when K increases.</li>
+    <li>One group (formulation × concentration) per model: changing either one requires recalibration.</li></ul></section>
+  <section class="card"><h2>4. After import: what does the verdict say?</h2>${table(['Verdict', 'Meaning', 'Action in the lab'], [
+    ['<span class="vtag ok">Usable</span>', 'sufficient data of good quality', 'none: go on to calibration'],
+    ['<span class="vtag caveat">Usable with caveats</span>', 'model can be calibrated, a few weak points', 'read the caveats; check with a validation batch'],
+    ['<span class="vtag complete">To complete</span>', 'levels are missing (plateau, start, replicates…)', 'do not redo existing batches: measure the levels suggested by the app, then re-import'],
+    ['<span class="vtag redo">To redo</span>', 'scatter, signal or fit insufficient, or outliers', 'redo or re-measure the flagged batches and points']])}
+  <div class="row"><button class="btn primary" data-act="step" data-k="donnees">Import my data →</button><button class="btn ghost" data-act="step" data-k="evaluation">See the evaluation example</button></div></section>`;
+}
+
+/* ---------- step 1: data ---------- */
+function viewData() {
+  const hdr = S.tbl ? S.tbl.header : [];
+  let h = `<section class="card"><h2>Import laboratory data</h2>
+  <p class="lead">The filled Excel template (.xlsx, “Data” sheet) or a CSV (comma, semicolon or tab separated), one row per tablet or batch. The template can be downloaded in the “Procedure” step. The app recognises the usual column names and computes K, Fr and K_FF. Everything stays in your browser.</p>
+  <div class="row">
+    <label class="btn primary" for="file">Choose an Excel or CSV file</label><input id="file" type="file" accept=".xlsx,.csv,.tsv,.txt" hidden>
+    <button class="btn" data-act="example" data-k="complet">Complete example (fictitious)</button>
+    <button class="btn" data-act="example" data-k="completer">Example to complete</button>
+    <button class="btn" data-act="example" data-k="refaire">Example to redo</button>
+  </div>
+  <div id="drop" class="drop">or drop the file here, or paste its content:</div>
+  <textarea id="paste" rows="3" placeholder="id,formulation,lubricant_pct,stage,blender,... (paste here, then click Analyse)" spellcheck="false"></textarea>
+  <div class="row"><button class="btn" data-act="paste">Analyse the pasted text</button>
+  <button class="btn ghost" data-act="tplcopy">Copy a template file</button>${dl ? '<button class="btn ghost" data-act="tpldl">Download the template (.csv)</button>' : ''}</div>
+  <div id="flash" class="flash" role="status">${esc(S.msg)}</div>
+  ${S.loadErr ? `<p class="err">${esc(S.loadErr)}</p>` : ''}
+  <details class="fmt"><summary>Expected column format</summary>
+  ${table(['Column', 'Purpose', 'Required'], [
+    ['<code>TS_MPa</code>', 'Measured TS (MPa). With <code>porosity</code> on several rows of the same <code>id</code>: TS–porosity profile, TS read at ε = 0.15.', 'yes'],
+    ['<code>V_cm3</code>, <code>H</code>, <code>N_rpm</code>, <code>t_min</code> (or <code>R_rev</code>)', 'Volume, headspace, speed and time (or number of revolutions): K = V<sup>1/3</sup>·H·R.', 'yes (blend stage)'],
+    ['<code>radius_m</code>', 'Blender radius: computes Fr (high-intensity blending if Fr &gt; 1).', 'no'],
+    ['<code>formulation</code>, <code>lubricant_pct</code>', 'Define the group: one model is fitted per group.', 'recommended'],
+    ['<code>role</code>', '<code>calib</code> (default) or <code>valid</code>: batches reserved for external validation.', 'recommended'],
+    ['<code>stage</code> = <code>ff</code> + <code>blend_K</code>, <code>ff_rpm</code>, <code>rp_m</code>, <code>tF_s</code>, <code>Np</code>', 'Feed-frame rows: TS after the pass, blend K and feed-frame settings.', 'for the feed frame'],
+    ['<code>blender</code>, <code>blender_type</code>', 'Blender name; “turbula” applies the factor 1.5 to V<sup>1/3</sup>.', 'no'],
+    ['<code>id</code>', 'Sample identifier (to locate points to redo).', 'recommended']])}</details></section>`;
+  if (!S.tbl) return h + '</section>';
+  h += `<section class="card"><h2>File content <span class="muted">${esc(S.name)}</span></h2>
+  <div class="stats"><div><b>${S.recs.length}</b><span>valid rows</span></div><div><b>${S.issues.length}</b><span>ignored rows</span></div><div><b>${S.groups.length}</b><span>group(s)</span></div><div><b>${S.recs.filter(r => r.stage === 'ff').length}</b><span>feed-frame rows</span></div></div>`;
+  if (S.issues.length) h += `<details><summary>${S.issues.length} ignored row(s)</summary><ul class="small">${S.issues.slice(0, 40).map(i => `<li>row ${i.line}: ${esc(i.msg)}</li>`).join('')}</ul></details>`;
+  h += `<h3>Group to analyse</h3><p class="small">One model is fitted per formulation and lubricant concentration. <code>valid</code> batches of another group are used to test transfer (step 5).</p>
+  ${table(['Group', 'Calibration rows', 'Validation rows', 'Analysis'], S.groups.map(g => [esc(g.name), g.calib, g.valid, g.calib > 0 ? `<label class="radio"><input type="radio" name="grp" data-bind="grp" value="${esc(g.name)}" ${g.name === S.group ? 'checked' : ''}> analyse</label>` : '<span class="muted">validation only</span>']))}
+  <details><summary>Column mapping (editable)</summary><div class="mapgrid">${FIELDS.map(([k, lab]) => `<label>${esc(lab)}<select data-bind="map" data-f="${k}"><option value="-1">— not used —</option>${hdr.map((c, i) => `<option value="${i}" ${S.map[k] === i ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`).join('')}</div></details>
+  <h3>Preview</h3>${table(hdr.map(esc), S.tbl.rows.slice(0, 8).map(r => r.map(esc)), 'small')}</section>`;
+  if (S.an && S.an.samples && S.an.samples.length) {
+    const bc = blenderColors(S.an.samples);
+    h += `<section class="card"><h2>Quick look: TS versus K</h2>` + chart({ xl: 'Effective K (K·Fr^n if Fr > 1)', yl: 'TS at ε = 0.15 (MPa)', xlim: [0, Math.max(...S.an.samples.map(s => s.x)) * 1.05], ylim: [0, Math.max(...S.an.samples.map(s => s.TS)) * 1.1],
+      series: Object.keys(bc).map(b => ({ t: 'pts', c: bc[b], x: S.an.samples.filter(s => s.blender === b).map(s => s.x), y: S.an.samples.filter(s => s.blender === b).map(s => s.TS) })), legend: Object.keys(bc).map(b => ({ c: bc[b], label: b })), alt: 'TS versus K' }) + '</section>';
+  }
+  return h;
+}
+
+/* ---------- step 2: evaluation ---------- */
+const CRITF = [['minLevels', 'Minimum number of K levels', 1], ['cvWarn', 'Repeatability CV: caveat (%)', 1], ['cvBad', 'Repeatability CV: redo (%)', 1], ['snrWarn', 'Minimum signal/noise', 1], ['lofWarn', 'Maximum residual SD / repeatability', 0.1], ['seGammaWarn', 'Relative error on γ: caveat (%)', 1], ['zOut', 'Outlier threshold (SDs)', 0.1]];
+function viewEval() {
+  const an = S.an; if (!an) return noData;
+  const ov = overall();
+  const msg = { ok: 'The data allow the model to be calibrated: go on to calibration.', caveat: 'The model can be calibrated, but keep the caveats below in mind when using it.', complete: 'Do not redo the existing batches: add the missing measurements listed below, then re-import the file.', redo: 'Measurement quality is insufficient: redo (or re-measure) the flagged points and batches before using the model.' }[ov.code];
+  const deci = { ok: 'Decision: the experiment does not need to be redone.', caveat: 'Decision: the experiment does not need to be redone, but checks are advised.', complete: 'Decision: complete the experiment.', redo: 'Decision: redo the experiment.' }[ov.code];
+  let h = banner(ov.code, `${VTXT[ov.code]}`, `<b>${deci}</b> ${msg}`);
+  const todo = [...an.checks, ...(S.ff ? S.ff.checks : [])].filter(c => c.level !== 'ok' && c.level !== 'info' && c.action).sort((a, b) => (b.level === 'bad') - (a.level === 'bad'));
+  if (todo.length) h += `<section class="card"><h2>To do</h2><ol class="todo">${todo.map(c => `<li class="lv-${c.level}"><b>${esc(c.title)}.</b> ${esc(c.action)}</li>`).join('')}</ol></section>`;
+  h += `<section class="card"><h2>Checks on the blend measurements <span class="vtag ${an.verdict.code}">${esc(an.verdict.label)}</span></h2>${checksTable(an.checks)}`;
+  if (an.excluded.length) h += `<details><summary>${an.excluded.length} row(s) excluded from the calculation</summary><ul class="small">${an.excluded.map(e => `<li>row ${e.line}: ${esc(e.msg)}</li>`).join('')}</ul></details>`;
+  h += '</section>';
+  if (an.fit && an.samples) {
+    const bc = blenderColors(an.samples), xmax = Math.max(...an.samples.map(s => s.x), 4 / an.fit.g) * 1.04, g = an.fit.g, cx = curveX(xmax);
+    const sg = an.suggest ? an.suggest.x.filter(x => x <= xmax) : [];
+    h += `<section class="card"><h2>Curve coverage</h2><p class="small">The three zones must contain measurements: the start (σmax), the decay (γ) and the plateau (σmin). The orange lines suggest the K values to add.</p>` +
+      chart({ xl: 'Effective K', yl: 'TS at ε = 0.15 (MPa)', xlim: [0, xmax], ylim: [0, Math.max(...an.samples.map(s => s.TS), an.fit.smax) * 1.12], alt: 'Zone coverage',
+        series: [{ t: 'span', x0: 0, x1: 0.15 / g, c: 'c3', label: 'start', op: .16 }, { t: 'span', x0: 0.3 / g, x1: 2.5 / g, c: 'c1', label: 'decay', op: .1 }, { t: 'span', x0: 3 / g, x1: xmax, c: 'c3', label: 'plateau', op: .12 },
+          { t: 'line', c: 'c1', x: cx, y: cx.map(v => predKM(an.fit, v)), w: 1.6 }, ...sg.map(x => ({ t: 'v', x, c: 'c2' })),
+          ...Object.keys(bc).map(b => ({ t: 'pts', c: bc[b], x: an.samples.filter(s => s.blender === b).map(s => s.x), y: an.samples.filter(s => s.blender === b).map(s => s.TS) })),
+          { t: 'pts', c: 'c4', hollow: true, r: 7, x: an.outliers.map(s => s.x), y: an.outliers.map(s => s.TS) }],
+        legend: [...Object.keys(bc).map(b => ({ c: bc[b], label: b })), { c: 'c4', label: 'outlier', shape: 'o' }, { c: 'c2', label: 'K to add', shape: 's' }] }) + '</section>';
+    if (an.suggest && an.suggest.x.length && ['complete', 'caveat'].includes(an.verdict.code)) {
+      h += `<section class="card"><h2>Levels to add</h2><p class="small">Values derived from the current γ (provisional estimate if the plateau is missing). Measure each level in duplicate.</p>` +
+        table(['Blender', 'K per revolution', ...an.suggest.x.map(x => 'K ≈ ' + Math.round(x))], an.suggest.perBlender.map(p => [esc(p.blender), f(p.kpr, 2), ...p.R.map(r => 'R ≈ ' + Math.round(r) + (fin(p.N) && p.N > 0 ? ` (${f(r / p.N, 1)} min)` : ''))])) + '</section>';
+    }
+  }
+  if (S.ff) h += `<section class="card"><h2>Checks on the feed frame <span class="vtag ${S.ff.verdict.code}">${esc(S.ff.verdict.label)}</span></h2>${checksTable(S.ff.checks)}</section>`;
+  else h += `<section class="card"><h2>Feed frame</h2><p class="small">No <code>stage = ff</code> row in this group: the feed-frame model is not evaluated.</p></section>`;
+  h += `<details class="card crit"><summary>Evaluation criteria (editable)</summary><div class="critgrid">${CRITF.map(([k, lab, st]) => `<label>${esc(lab)}<input type="number" step="${st}" value="${S.crit[k]}" data-bind="crit" data-k="${k}"></label>`).join('')}</div><p class="small">These thresholds are working proposals to be validated by your team; they drive the verdict.</p></details>`;
+  return h;
+}
+
+/* ---------- step 3: calibration ---------- */
+function paramRow(name, v, se, df, d = 3, extra = '') { const t = tq(df); return [name, f(v, d), fin(se) ? '± ' + f(se, d) : '–', fin(se) && fin(t) ? `[${f(v - t * se, d)}; ${f(v + t * se, d)}]` : '–', extra]; }
+function viewCalib() {
+  const an = S.an; if (!an) return noData; if (!okFit()) return noModel;
+  const p = an.fit, st = an.stats, df = st.df, beta = (p.smax - p.smin) / p.smax;
+  const vb = Math.pow(p.smin / (p.smax * p.smax), 2) * st.cov[0][0] + Math.pow(1 / p.smax, 2) * st.cov[1][1] - 2 * (p.smin / (p.smax ** 3)) * st.cov[0][1], seB = Math.sqrt(Math.max(vb, 0));
+  let h = `<section class="card"><h2>Blend model (Kushner–Moore) <span class="vtag ${an.verdict.code}">${esc(an.verdict.label)}</span></h2>
+  <p class="eq">σ(K) = σmin + (σmax − σmin)·exp(−γ·K<sub>eff</sub>), with K<sub>eff</sub> = V<sup>1/3</sup>·H·R · Fr<sup>n</sup> (n = ½ if Fr &gt; 1, otherwise 0)</p>
+  ${table(['Parameter', 'Value', 'Standard error', '95% CI', 'Comment'], [
+    paramRow('σmax (MPa)', p.smax, st.se[0], df, 3, 'TS without blending'), paramRow('σmin (MPa)', p.smin, st.se[1], df, 3, 'plateau'), paramRow('γ', p.g, st.se[2], df, 5, 'rate of TS loss'),
+    ['β = (σmax − σmin)/σmax', f(beta, 3), '± ' + f(seB, 3), '–', 'sensitivity to lubrication'], ['K for 95% of the loss', f(3 / p.g, 0), '', '', '= 3/γ']])}
+  <div class="stats"><div><b>${f(an.rmse, 3)}</b><span>RMSE (MPa)</span></div><div><b>${f(an.rep.sd, 3)}</b><span>repeatability (MPa)</span></div><div><b>${f(an.snr, 0)}</b><span>signal / noise</span></div><div><b>${an.samples.length}</b><span>samples</span></div></div>`;
+  const bc = blenderColors(an.samples), xmax = Math.max(...an.samples.map(s => s.x)) * 1.05, cx = curveX(xmax), ci = cx.map(v => predCI(p, st, v));
+  h += chart({ xl: 'Effective K', yl: 'TS at ε = 0.15 (MPa)', xlim: [0, xmax], ylim: [0, Math.max(...an.samples.map(s => s.TS), p.smax) * 1.12], alt: 'Model fit',
+    series: [{ t: 'band', c: 'c1', x: cx, lo: cx.map((v, i) => predKM(p, v) - ci[i]), hi: cx.map((v, i) => predKM(p, v) + ci[i]) }, { t: 'line', c: 'c1', x: cx, y: cx.map(v => predKM(p, v)) }, { t: 'h', y: p.smax, c: 'c3', label: 'σmax' }, { t: 'h', y: p.smin, c: 'c3', label: 'σmin' },
+      ...Object.keys(bc).map(b => ({ t: 'pts', c: bc[b], x: an.samples.filter(s => s.blender === b).map(s => s.x), y: an.samples.filter(s => s.blender === b).map(s => s.TS) }))],
+    legend: [{ c: 'c1', label: 'fitted model and 95% CI', shape: 's' }, ...Object.keys(bc).map(b => ({ c: bc[b], label: b }))] });
+  h += '</section>';
+  if (an.nFit) {
+    const nf = an.nFit, km = an.samples.filter(s => !(fin(s.Fr) && s.Fr > 1));
+    let kmRow = '';
+    if (km.length >= 6) { const f0 = fitExp(km.map(s => s.K), km.map(s => s.TS)); if (f0) kmRow = `<tr><td>Plain KM (Fr ≤ 1 only, ${km.length} points)</td><td>${f(f0.smax)}</td><td>${f(f0.smin)}</td><td>${f(f0.g, 5)}</td></tr>`; }
+    h += `<section class="card"><h2>High-intensity extension (Fr &gt; 1)</h2><p class="small">Exponent test: free n = <b>${f(nf.n, 2)} ± ${f(nf.se, 2)}</b>. ${Math.abs(nf.n - .5) <= 2 * nf.se || !fin(nf.se) ? 'The ½ exponent of the extended model is consistent with the data.' : 'The ½ exponent departs from the data: discuss before use.'}</p>
+    <div class="tablewrap"><table><thead><tr><th>Fit</th><th>σmax</th><th>σmin</th><th>γ</th></tr></thead><tbody>${kmRow}<tr><td>Extended model, all data</td><td>${f(p.smax)}</td><td>${f(p.smin)}</td><td>${f(p.g, 5)}</td></tr></tbody></table></div>` +
+      chart({ w: 520, h: 230, xl: 'imposed exponent n', yl: 'residual sum of squares', xlim: [0, 1.5], ylim: [0, Math.min(Math.max(...nf.profile.map(q => q[1])), nf.profile.reduce((a, q) => Math.min(a, q[1]), Infinity) * 25 + 0.01)], alt: 'Profile of exponent n',
+        series: [{ t: 'line', c: 'c5', x: nf.profile.map(q => q[0]), y: nf.profile.map(q => q[1]) }, { t: 'v', x: 0.5, c: 'c2', label: 'n = ½' }, { t: 'pts', c: 'c4', x: [nf.n], y: [nf.profile.reduce((a, q) => Math.min(a, q[1]), Infinity)] }] }) + '</section>';
+  }
+  if (S.ff && S.ff.lam) {
+    const ff = S.ff, rows = ff.rows, rp = rows[0].s.rp, tF = rows[0].s.tF, Np = rows[0].s.Np, xm = Math.max(...rows.map(r => r.s.K), 100) * 1.1, cx2 = curveX(xm), kf50 = 2 * Math.PI * rp * 50 / 60 * tF * Np;
+    h += `<section class="card"><h2>Feed frame <span class="vtag ${ff.verdict.code}">${esc(ff.verdict.label)}</span></h2>
+    <p class="eq">σ<sub>F</sub> = σmin + (σ<sub>B</sub>(K) − σmin)·exp(−λ<sub>FF</sub>·K<sub>FF</sub>), K<sub>FF</sub> = 2π·r<sub>p</sub>·(rpm/60)·t<sub>F</sub>·N<sub>p</sub></p>
+    ${table(['Parameter', 'Value', 'Standard error', 'Comment'], [['λFF (m⁻¹)', f(ff.lam, 4), '± ' + f(ff.lamSe, 4), 'fitted on all conditions'], ['RMSE (MPa)', f(ff.rmse, 3), '', ''], ['repeatability (MPa)', f(ff.sd, 3), '', ff.sdDf + ' df']])}` +
+      chart({ w: 560, h: 280, xl: 'Blend K', yl: 'TS at ε = 0.15 (MPa)', xlim: [0, xm], ylim: [0, p.smax * 1.12], alt: 'Feed-frame effect',
+        series: [{ t: 'line', c: 'c4', x: cx2, y: cx2.map(v => predKM(p, v)) }, { t: 'line', c: 'c1', x: cx2, y: cx2.map(v => p.smin + (predKM(p, v) - p.smin) * Math.exp(-ff.lam * kf50)) },
+          { t: 'pts', c: 'c1', x: rows.filter(r => r.s.ffrpm === 50).map(r => r.s.K), y: rows.filter(r => r.s.ffrpm === 50).map(r => r.sF) }],
+        legend: [{ c: 'c4', label: 'blender only', shape: 's' }, { c: 'c1', label: 'after feed frame at 50 rpm (model) and measurements at 50 rpm', shape: 's' }] });
+    if (ff.lamByCond && ff.lamByCond.length >= 2) h += `<p class="small">λ per condition (ln of the ratio (σF − σmin)/(σB − σmin) divided by K<sub>FF</sub>): should stay constant.</p>` +
+      chart({ w: 520, h: 230, xl: 'K_FF (m)', yl: 'λ of the condition (m⁻¹)', xlim: [0, Math.max(...ff.lamByCond.map(v => v.Kff)) * 1.1], ylim: [0, Math.max(...ff.lamByCond.map(v => v.lam), ff.lam) * 1.5], alt: 'λ per condition',
+        series: [{ t: 'h', y: ff.lam, c: 'c2', label: 'global λ' }, { t: 'pts', c: 'c1', x: ff.lamByCond.map(v => v.Kff), y: ff.lamByCond.map(v => v.lam) }] });
+    h += '</section>';
+  }
+  const gs = Object.keys(S.gAn).filter(k => S.gAn[k].fit);
+  if (gs.length >= 2) {
+    const kr = S.kref || Math.round(1 / p.g / 10) * 10 || 100;
+    h += `<section class="card"><h2>Compare formulations</h2><div class="row"><label class="inl">Reference K <input type="number" id="kref" value="${kr}" data-bind="kref" step="10" min="0"></label></div>` +
+      table(['Group', 'Verdict', 'σmax', 'σmin', 'β', 'γ', 'K (95% of the loss)', 'TS at K = ' + kr], gs.map(k => { const a = S.gAn[k], q = a.fit; return [esc(k), `<span class="vtag ${a.verdict.code}">${esc(a.verdict.label)}</span>`, f(q.smax), f(q.smin), f((q.smax - q.smin) / q.smax), f(q.g, 5), f(3 / q.g, 0), f(predKM(q, kr))]; })) +
+      chart({ w: 560, h: 260, xl: 'K', yl: 'TS at ε = 0.15 (MPa)', xlim: [0, Math.max(...gs.map(k => 4 / S.gAn[k].fit.g))], ylim: [0, Math.max(...gs.map(k => S.gAn[k].fit.smax)) * 1.12], alt: 'Formulation comparison',
+        series: gs.map((k, i) => { const xm2 = Math.max(...gs.map(k2 => 4 / S.gAn[k2].fit.g)), c2 = curveX(xm2); return { t: 'line', c: BCOL[i % 6], x: c2, y: c2.map(v => predKM(S.gAn[k].fit, v)) }; }), legend: gs.map((k, i) => ({ c: BCOL[i % 6], label: k, shape: 's' })) }) +
+      '<p class="small">Lower β and γ indicate a formulation less sensitive to over-lubrication.</p></section>';
+  }
+  return h;
+}
+
+/* ---------- step 4: validation ---------- */
+function viewValid() {
+  const an = S.an; if (!an) return noData; if (!okFit()) return noModel;
+  const tol = tolerance(), p = an.fit, st = an.stats, parts = [];
+  let h = '';
+  const loo = looByLevel(an), lm = metrics(loo.map(l => ({ meas: l.meas, pred: l.pred }))), n = noise();
+  h += `<section class="card"><h2>Acceptance criterion</h2><div class="row"><label class="inl">Tolerated difference between predicted and measured (MPa) <input type="number" step="0.01" min="0.01" id="tol" value="${tol}" data-bind="tol"></label></div><p class="small">Default proposal: 2 repeatability SDs (${f(2 * n, 2)} MPa). Replace it with the tolerance of your specification. A model is “validated” if all external batches are within tolerance, “validated with caveats” if at least 80% are and the RMSE stays ≤ ${f(S.crit.valRatio * 1.5, 2)} times the repeatability.</p></section>`;
+  h += `<section class="card"><h2>Internal validation</h2><div class="stats"><div><b>${f(an.rmse, 3)}</b><span>fit RMSE (MPa)</span></div><div><b>${f(lm.rmse, 3)}</b><span>leave-one-level-out RMSE (MPa)</span></div><div><b>${f(lm.rmse / n, 1)}</b><span>ratio to repeatability</span></div></div>`;
+  const bc = blenderColors(an.samples), xmax = Math.max(...an.samples.map(s => s.x)) * 1.05;
+  h += `<div class="two">` + chart({ w: 440, h: 260, xl: 'Effective K', yl: 'residual (MPa)', xlim: [0, xmax], ylim: [-Math.max(tol * 2, ...an.samples.map(s => Math.abs(s.res)) ) * 1.2, Math.max(tol * 2, ...an.samples.map(s => Math.abs(s.res))) * 1.2], alt: 'Residuals',
+    series: [{ t: 'span', x0: 0, x1: xmax, c: 'c6', op: 0 }, { t: 'h', y: tol, c: 'c2' }, { t: 'h', y: -tol, c: 'c2' }, { t: 'h', y: 0, c: 'c3' }, ...Object.keys(bc).map(b => ({ t: 'pts', c: bc[b], x: an.samples.filter(s => s.blender === b).map(s => s.x), y: an.samples.filter(s => s.blender === b).map(s => s.res) }))] }) +
+    chart({ w: 440, h: 260, xl: 'Measured TS, level left out of the fit (MPa)', yl: 'Predicted TS (MPa)', xlim: [0, p.smax * 1.1], ylim: [0, p.smax * 1.1], alt: 'Cross-validation',
+      series: [{ t: 'line', c: 'c3', x: [0, 10], y: [0, 10], dash: true }, { t: 'pts', c: 'c1', e: tol, x: loo.map(l => l.meas), y: loo.map(l => l.pred) }] }) + '</div></section>';
+  // external
+  const vgs = S.groups.filter(g => g.valid > 0 && S.recs.some(r => r.group === g.name && r.role === 'valid' && r.stage === 'blend')).map(g => g.name);
+  let ext = null, vg = null;
+  if (vgs.length) {
+    vg = S.vgroup && vgs.includes(S.vgroup) ? S.vgroup : (vgs.includes(S.group) ? S.group : vgs[0]);
+    const vr = S.recs.filter(r => r.group === vg && r.role === 'valid' && r.stage === 'blend');
+    const rows = externalBlend(an, vr, 0.5); ext = verdictValidation(rows, n, tol, S.crit); ext.rows = rows;
+    h += `<section class="card"><h2>External validation of the blend <span class="vtag ${ext.code}">${esc(ext.label)}</span></h2>
+    <div class="row"><label class="inl">Validation batches of group ${groupSelect('vgrp', vg, vgs)}</label></div>`;
+    if (vg !== S.group) h += `<p class="warnline">This group differs from the calibrated group: the test measures the transfer of the model to another formulation or concentration.</p>`;
+    h += `<div class="stats"><div><b>${ext.inTol} / ${ext.n}</b><span>batches within tolerance</span></div><div><b>${f(ext.m.rmse, 3)}</b><span>RMSE (MPa)</span></div><div><b>${f(ext.m.max, 3)}</b><span>maximum deviation (MPa)</span></div><div><b>${f(ext.ratio, 1)}</b><span>RMSE / repeatability</span></div></div>`;
+    h += `<div class="two">` + table(['Batch', 'Blender', 'Eff. K', 'Measured', 'Predicted ± CI', 'Deviation', ''], rows.map(r => [esc(r.s.id || 'row ' + r.s.line), esc(r.s.blender), f(r.x, 0), f(r.meas), f(r.pred) + ' ± ' + f(r.ci, 2), f(r.err), Math.abs(r.err) <= tol ? '<span class="pill ok">OK</span>' : '<span class="pill bad">Out of tolerance</span>'])) +
+      chart({ w: 400, h: 280, xl: 'Measured TS (MPa)', yl: 'Predicted TS (MPa)', xlim: [0, p.smax * 1.1], ylim: [0, p.smax * 1.1], alt: 'External validation', series: [{ t: 'line', c: 'c3', x: [0, 10], y: [0, 10], dash: true }, { t: 'pts', c: 'c4', shape: 'd', e: tol, x: rows.map(r => r.meas), y: rows.map(r => r.pred) }] }) + '</div></section>';
+  } else h += `<section class="card"><h2>External validation of the blend</h2><p class="warnline">No <code>role = valid</code> batch in the file: only internal validation is possible. Plan at least one batch at another scale or in another blender.</p></section>`;
+  // feed frame
+  let ffv = null;
+  if (S.ff && S.ff.lam) {
+    const ff = S.ff, lm2 = ff.locoM, tolF = tol;
+    const vr = S.recs.filter(r => r.group === S.group && r.role === 'valid' && r.stage === 'ff');
+    h += `<section class="card"><h2>Feed-frame validation</h2><div class="stats"><div><b>${f(lm2.rmse, 3)}</b><span>leave-one-condition-out RMSE (MPa)</span></div><div><b>${f(lm2.rmse / ff.sd, 1)}</b><span>ratio to repeatability</span></div><div><b>${f(lm2.max, 3)}</b><span>maximum deviation (MPa)</span></div></div>` +
+      chart({ w: 460, h: 260, xl: 'Measured TS (MPa)', yl: 'Predicted TS, condition left out (MPa)', xlim: [0, p.smax * 1.1], ylim: [0, p.smax * 1.1], alt: 'Feed-frame cross-validation', series: [{ t: 'line', c: 'c3', x: [0, 10], y: [0, 10], dash: true }, { t: 'pts', c: 'c1', e: tolF, x: ff.loco.map(l => l.meas), y: ff.loco.map(l => l.pred) }] });
+    if (vr.length) {
+      const d = deriveSamples(vr).samples.filter(s => s.stage === 'ff').map(s => { const Kf = kff(s), pred = p.smin + (predKM(p, s.K * frFactor(s, 0.5)) - p.smin) * Math.exp(-ff.lam * Kf); return { s, pred, meas: s.TS, err: pred - s.TS }; });
+      ffv = verdictValidation(d, ff.sd, tolF, S.crit);
+      h += `<h3>Feed-frame validation batches <span class="vtag ${ffv.code}">${esc(ffv.label)}</span></h3>` + table(['Batch', 'Blend K', 'rpm', 'Measured', 'Predicted', 'Deviation', ''], d.map(r => [esc(r.s.id || 'row ' + r.s.line), f(r.s.K, 0), f(r.s.ffrpm, 0), f(r.meas), f(r.pred), f(r.err), Math.abs(r.err) <= tolF ? '<span class="pill ok">OK</span>' : '<span class="pill bad">Out of tolerance</span>']));
+    } else h += '<p class="warnline">No feed-frame <code>role = valid</code> batch: validation limited to cross-validation.</p>';
+    h += '</section>';
+  }
+  S._val = { ext, ffv, lm, vg };
+  const codes = [ext && ext.code, ffv && ffv.code].filter(Boolean);
+  const worst = codes.length ? codes.reduce((a, b) => RANK[b] > RANK[a] ? b : a) : null;
+  const top = worst ? banner(worst, worst === 'ok' ? 'Model validated' : worst === 'caveat' ? 'Model validated with caveats' : 'Model not validated', worst === 'redo' ? 'At least one external batch is outside the tolerance. Check the range of use (formulation, concentration, blender) or recalibrate with data covering that range.' : 'External batches are predicted within the chosen tolerance.')
+    : banner('caveat', 'External validation not possible', 'Only internal validation was done. Add <code>valid</code> batches to conclude.');
+  return top + h;
+}
+
+/* ---------- step 5: use ---------- */
+function initU() {
+  if (S.u || !okFit()) return;
+  const sm = S.an.samples, byB = new Map(); for (const s of sm) if (!byB.has(s.blender)) byB.set(s.blender, s);
+  const vs = S.recs.filter(r => r.group === S.group && r.role === 'valid' && r.stage === 'blend'); for (const s of vs) if (!byB.has(s.blender)) byB.set(s.blender, s);
+  const rows = [...byB.values()].slice(0, 4).map(s => ({ name: s.blender, V: fin(s.V) ? s.V : 1000, H: fin(s.H) ? s.H : 0.5, N: fin(s.N) ? s.N : 20, r: fin(s.r) ? s.r : 0.15, turb: !!s.turb }));
+  const r0 = rows[0] || { V: 1000, H: .5, N: 20, r: .15, turb: false };
+  const ffr = S.ff && S.ff.rows && S.ff.rows[0] ? S.ff.rows[0].s : { rp: .05, tF: 20, Np: 10 };
+  const xs = sm.map(s => s.x);
+  S.u = { u1: { V: r0.V, H: r0.H, N: r0.N, t: 5, r: r0.r, turb: r0.turb }, target: Math.round((S.an.fit.smin + 0.35 * (S.an.fit.smax - S.an.fit.smin)) * 10) / 10, rows,
+    ff: { K: Math.round(0.25 / S.an.fit.g / 10) * 10 || 100, tsMin: Math.round((S.an.fit.smin + 0.5 * (S.an.fit.smax - S.an.fit.smin)) * 10) / 10, rpmMin: 15, rp: ffr.rp, tF: ffr.tF, Np: ffr.Np },
+    dom: { form: S.groups.find(g => g.name === S.group).form, lub: S.groups.find(g => g.name === S.group).lub, eps: 0.15, x: Math.round(Math.max(...xs) * 0.8) } };
+}
+const numIn = (id, v, lab, step = 'any') => `<label class="inl">${lab}<input type="number" class="u-in" id="${id}" value="${v}" step="${step}"></label>`;
+function viewUse() {
+  if (!S.an) return noData; if (!okFit()) return noModel;
+  initU(); const u = S.u;
+  let h = `<p class="lead">The calculations below use the calibrated model of group <b>${esc(S.group)}</b> (evaluation verdict: ${esc(S.an.verdict.label.toLowerCase())}). Change the inputs: the results update.</p>`;
+  h += `<section class="card"><h2>1. What TS for this blending process?</h2><div class="inputs">${numIn('a-V', u.u1.V, 'V (cm³)')}${numIn('a-H', u.u1.H, 'H', 0.01)}${numIn('a-N', u.u1.N, 'N (rpm)')}${numIn('a-t', u.u1.t, 't (min)')}${numIn('a-r', u.u1.r, 'radius (m)', 0.01)}<label class="inl chk"><input type="checkbox" class="u-in" id="a-turb" ${u.u1.turb ? 'checked' : ''}> Turbula (×1.5)</label></div><div id="o-1"></div></section>`;
+  h += `<section class="card"><h2>2. How to reach a target TS, and transfer from one blender to another?</h2><div class="inputs">${numIn('b-target', u.target, 'Target TS (MPa)', 0.05)}</div>
+  <div class="tablewrap"><table class="edit"><thead><tr><th>Blender</th><th>V (cm³)</th><th>H</th><th>N (rpm)</th><th>radius (m)</th><th>Turbula</th></tr></thead><tbody>${u.rows.map((r, i) => `<tr><td><input class="u-in name" data-i="${i}" data-k="name" value="${esc(r.name)}"></td><td><input type="number" class="u-in" data-i="${i}" data-k="V" value="${r.V}"></td><td><input type="number" step="0.01" class="u-in" data-i="${i}" data-k="H" value="${r.H}"></td><td><input type="number" class="u-in" data-i="${i}" data-k="N" value="${r.N}"></td><td><input type="number" step="0.01" class="u-in" data-i="${i}" data-k="r" value="${r.r}"></td><td><input type="checkbox" class="u-in" data-i="${i}" data-k="turb" ${r.turb ? 'checked' : ''}></td></tr>`).join('')}</tbody></table></div><div id="o-2"></div></section>`;
+  h += `<section class="card"><h2>3. Which feed-frame settings?</h2>`;
+  if (S.ff && S.ff.lam) h += `<div class="inputs">${numIn('c-K', u.ff.K, 'Effective blend K', 'any')}${numIn('c-ts', u.ff.tsMin, 'Minimum TS (MPa)', 0.05)}${numIn('c-rm', u.ff.rpmMin, 'Minimum rpm (filling)')}${numIn('c-rp', u.ff.rp, 'r_p (m)', 0.005)}${numIn('c-tf', u.ff.tF, 't_F (s)')}${numIn('c-np', u.ff.Np, 'N_p')}</div><div id="o-3"></div>`;
+  else h += '<p class="empty">No feed-frame model calibrated for this group (<code>stage = ff</code> rows required).</p>';
+  h += `</section><section class="card"><h2>4. Is this scenario within the model’s range?</h2><p class="small">If the formulation, lubricant concentration or porosity change, the model is no longer valid: recalibrate.</p><div class="inputs"><label class="inl">Formulation <input class="u-in" id="d-form" value="${esc(u.dom.form)}"></label><label class="inl">Lubricant (%) <input class="u-in" id="d-lub" value="${esc(u.dom.lub)}" size="5"></label>${numIn('d-eps', u.dom.eps, 'Porosity ε', 0.01)}${numIn('d-x', u.dom.x, 'Effective K')}</div><div id="o-4"></div></section>`;
+  return h;
+}
+function kOf(V, H, N, t, turb) { return (turb ? 1.5 : 1) * Math.cbrt(V) * H * N * t; }
+const frOf = (N, r) => Math.pow(2 * Math.PI * N / 60, 2) * r / G;
+function updateU() {
+  if (!okFit() || !S.u) return; const u = S.u, p = S.an.fit, st = S.an.stats, g = id => { const e = document.getElementById(id); return e ? e.value : ''; };
+  const nv = id => Number(String(g(id)).replace(',', '.'));
+  // 1
+  const a = { V: nv('a-V'), H: nv('a-H'), N: nv('a-N'), t: nv('a-t'), r: nv('a-r'), turb: document.getElementById('a-turb').checked }; u.u1 = a;
+  const K = kOf(a.V, a.H, a.N, a.t, a.turb), Fr = frOf(a.N, a.r), fac = Fr > 1 ? Math.sqrt(Fr) : 1, x = K * fac, ts = predKM(p, x), ci = predCI(p, st, x);
+  const xs = S.an.samples.map(s => s.x), warn = [];
+  if (x > Math.max(...xs) * 1.05) warn.push('Effective K beyond the measured range (' + f(Math.max(...xs), 0) + '): extrapolation.');
+  if (x < Math.min(...xs) * 0.95 && x > 0) warn.push('Effective K below the measured range.');
+  if (Fr > 1 && !S.an.samples.some(s => fin(s.Fr) && s.Fr > 1)) warn.push('Fr > 1 but no high-intensity measurement: n = ½ not verified.');
+  $('#o-1').innerHTML = fin(ts) ? `<div class="stats"><div><b>${f(K, 0)}</b><span>K = V^(1/3)·H·R</span></div><div><b>${f(Fr, 2)}</b><span>Fr (n = ${Fr > 1 ? '½' : '0'})</span></div><div><b>${f(x, 0)}</b><span>effective K</span></div><div class="big"><b>${f(ts, 2)} ± ${f(ci, 2)}</b><span>predicted TS (MPa, 95% model CI)</span></div></div>${warn.map(w => `<p class="warnline">${esc(w)}</p>`).join('')}` : '<p class="empty">Incomplete inputs.</p>';
+  // 2
+  u.target = nv('b-target'); document.querySelectorAll('#view .edit .u-in').forEach(inp => { const r = u.rows[+inp.dataset.i]; if (!r) return; const k = inp.dataset.k; r[k] = k === 'name' ? inp.value : k === 'turb' ? inp.checked : Number(inp.value); });
+  const xt = invKM(p, u.target);
+  if (!fin(xt)) $('#o-2').innerHTML = `<p class="warnline">The target must lie between σmin (${f(p.smin)} MPa) and σmax (${f(p.smax)} MPa).</p>`;
+  else {
+    const inside = xt >= Math.min(...xs) * 0.95 && xt <= Math.max(...xs) * 1.05;
+    $('#o-2').innerHTML = `<p class="small">Target effective K: <b>${f(xt, 0)}</b> ${inside ? '(within the measured range)' : '<span class="warnline">(outside the measured range)</span>'}.</p>` + table(['Blender', 'Fr', 'n', 'Required K', 'Revolutions R', 'Time (min)'], u.rows.map(r => {
+      const Fr2 = frOf(r.N, r.r), fc = Fr2 > 1 ? Math.sqrt(Fr2) : 1, Kr = xt / fc, R = Kr / ((r.turb ? 1.5 : 1) * Math.cbrt(r.V) * r.H); return [esc(r.name), f(Fr2, 2), Fr2 > 1 ? '½' : '0', f(Kr, 0), f(R, 1), f(R / r.N, 2)];
+    }));
+  }
+  // 3
+  if (S.ff && S.ff.lam && document.getElementById('c-K')) {
+    const ff = S.ff, c = u.ff; c.K = nv('c-K'); c.tsMin = nv('c-ts'); c.rpmMin = nv('c-rm'); c.rp = nv('c-rp'); c.tF = nv('c-tf'); c.Np = nv('c-np');
+    const sB = predKM(p, c.K), rmax = rpmMax(S.an, ff, c.K, c.tsMin, c.rp, c.tF, c.Np), per = 2 * Math.PI * c.rp / 60 * c.tF * c.Np, rtop = Math.max(100, (isFinite(rmax) ? rmax : 0) * 1.4);
+    const rr = Array.from({ length: 101 }, (_, i) => rtop * i / 100), kffs = ff.rows.map(r => r.Kff), warn = [];
+    const kfMax = rmax * per; if (fin(kfMax) && kfMax > Math.max(...kffs) * 1.05) warn.push('Required K_FF beyond the measured range (' + f(Math.max(...kffs), 0) + ' m): extrapolation.');
+    const win = rmax > c.rpmMin;
+    $('#o-3').innerHTML = `<div class="stats"><div><b>${f(sB, 2)}</b><span>TS of the blend alone (MPa)</span></div><div><b>${!isFinite(rmax) ? '∞' : rmax <= 0 ? 'impossible' : f(rmax, 1)}</b><span>maximum rpm for TS ≥ ${f(c.tsMin, 2)}</span></div><div class="big"><b>${win ? f(c.rpmMin, 0) + ' to ' + (isFinite(rmax) ? f(rmax, 1) : '∞') + ' rpm' : 'no window'}</b><span>paddle-speed range</span></div></div>
+    ${win ? '' : '<p class="warnline">No window: reduce the blend K, the residence time or the number of paddles, or accept a lower minimum TS.</p>'}${warn.map(w => `<p class="warnline">${esc(w)}</p>`).join('')}` +
+      chart({ w: 560, h: 270, xl: 'paddle speed (rpm)', yl: 'TS after feed frame (MPa)', xlim: [0, rtop], ylim: [0, p.smax * 1.1], alt: 'Operating window',
+        series: [...(win ? [{ t: 'span', x0: c.rpmMin, x1: rmax, c: 'c3', op: .16, label: 'window' }] : []), { t: 'line', c: 'c1', x: rr, y: rr.map(r => p.smin + (sB - p.smin) * Math.exp(-ff.lam * per * r)) }, { t: 'h', y: c.tsMin, c: 'c4', label: 'min TS' }, { t: 'v', x: c.rpmMin, c: 'c2', label: 'min rpm' }] }) +
+      table(['Blend K', 'Blend TS', 'Maximum rpm', 'Window'], [0.5, 1, 1.5, 2].map(m => { const k2 = c.K * m, rm = rpmMax(S.an, ff, k2, c.tsMin, c.rp, c.tF, c.Np); return [f(k2, 0), f(predKM(p, k2)), !isFinite(rm) ? '∞' : rm <= 0 ? 'impossible (blend TS below the minimum TS)' : f(rm, 1), rm > c.rpmMin ? 'yes' : 'no']; }));
+  }
+  // 4
+  const d = u.dom; d.form = g('d-form'); d.lub = g('d-lub'); d.eps = nv('d-eps'); d.x = nv('d-x');
+  const grp = S.groups.find(q => q.name === S.group), chk = [];
+  chk.push(['Formulation', d.form.trim().toLowerCase() === grp.form.trim().toLowerCase() ? 'ok' : 'bad', d.form.trim().toLowerCase() === grp.form.trim().toLowerCase() ? 'same as calibration' : 'different from “' + grp.form + '”: recalibrate']);
+  chk.push(['Lubricant', String(d.lub).trim() === String(grp.lub).trim() ? 'ok' : 'bad', String(d.lub).trim() === String(grp.lub).trim() ? 'same concentration' : 'concentration different from ' + grp.lub + '%: recalibrate (not accounted for by the model)']);
+  chk.push(['Reference porosity', Math.abs(d.eps - 0.15) <= 0.01 ? 'ok' : 'warn', Math.abs(d.eps - 0.15) <= 0.01 ? 'ε = 0.15' : 'the model describes TS at ε = 0.15 only']);
+  const xmin = Math.min(...xs), xmax2 = Math.max(...xs);
+  chk.push(['Effective K range', d.x >= xmin * 0.95 && d.x <= xmax2 * 1.05 ? 'ok' : 'warn', d.x >= xmin * 0.95 && d.x <= xmax2 * 1.05 ? 'within the measured range (' + f(xmin, 0) + ' to ' + f(xmax2, 0) + ')' : 'outside the measured range (' + f(xmin, 0) + ' to ' + f(xmax2, 0) + '): extrapolation']);
+  const lv = chk.some(c => c[1] === 'bad') ? 'redo' : chk.some(c => c[1] === 'warn') ? 'caveat' : 'ok';
+  $('#o-4').innerHTML = banner(lv, lv === 'redo' ? 'Out of range: recalibrate' : lv === 'caveat' ? 'Extrapolation: check with a batch' : 'Within the model range', '') + table(['Criterion', 'Status', 'Finding'], chk.map(c => [c[0], pill(c[1]), esc(c[2])]));
+}
+
+/* ---------- step 6: report ---------- */
+function buildReport() {
+  const an = S.an; if (!an) return 'No data analysed.';
+  const L = [], ov = overall(), d = new Date().toLocaleDateString('en-GB');
+  L.push('# Lubrication calibration report', '', 'Date: ' + d + ' · File: ' + S.name + ' · Group: ' + S.group, '');
+  L.push('## 1. Data evaluation', '', '**Verdict: ' + (ov ? ov.label : '–') + '**', '');
+  for (const c of [...an.checks, ...(S.ff ? S.ff.checks : [])]) L.push('- [' + { ok: 'OK', warn: 'Caveat', bad: 'Blocking', info: 'Info' }[c.level] + '] ' + c.title + ': ' + c.msg + (c.action ? ' → ' + c.action : ''));
+  if (okFit()) {
+    const p = an.fit, st = an.stats, t = tq(st.df);
+    L.push('', '## 2. Calibration', '', '| Parameter | Value | 95% CI |', '|---|---|---|');
+    L.push('| σmax (MPa) | ' + f(p.smax, 3) + ' | [' + f(p.smax - t * st.se[0], 3) + '; ' + f(p.smax + t * st.se[0], 3) + '] |', '| σmin (MPa) | ' + f(p.smin, 3) + ' | [' + f(p.smin - t * st.se[1], 3) + '; ' + f(p.smin + t * st.se[1], 3) + '] |', '| γ | ' + f(p.g, 5) + ' | [' + f(p.g - t * st.se[2], 5) + '; ' + f(p.g + t * st.se[2], 5) + '] |', '| β | ' + f((p.smax - p.smin) / p.smax, 3) + ' | |');
+    L.push('', 'RMSE = ' + f(an.rmse, 3) + ' MPa; repeatability = ' + f(an.rep.sd, 3) + ' MPa; ' + an.samples.length + ' samples.');
+    if (an.nFit) L.push('', 'Free exponent n: ' + f(an.nFit.n, 2) + ' ± ' + f(an.nFit.se, 2) + ' (n = ½ expected).');
+    if (S.ff && S.ff.lam) L.push('', 'Feed frame: λFF = ' + f(S.ff.lam, 4) + ' ± ' + f(S.ff.lamSe, 4) + ' m⁻¹ (RMSE ' + f(S.ff.rmse, 3) + ' MPa).');
+    if (!S._val) { try { viewValid(); } catch (e) { /* ignore */ } }
+    const v = S._val || {};
+    L.push('', '## 3. Validation', '', 'Tolerance used: ' + f(tolerance(), 2) + ' MPa.', 'Internal validation (leave-one-level-out): RMSE = ' + f(v.lm ? v.lm.rmse : NaN, 3) + ' MPa.');
+    L.push(v.ext ? 'External validation of the blend (' + v.vg + '): ' + v.ext.label + ' — ' + v.ext.inTol + '/' + v.ext.n + ' batches within tolerance, RMSE ' + f(v.ext.m.rmse, 3) + ' MPa.' : 'External validation of the blend: not done (no role = valid batch).');
+    if (S.ff && S.ff.locoM) L.push('Feed frame (leave-one-condition-out): RMSE = ' + f(S.ff.locoM.rmse, 3) + ' MPa' + (v.ffv ? '; external batches: ' + v.ffv.label : '') + '.');
+    L.push('', '## 4. Use', '', 'K = V^(1/3)·H·R (× 1.5 on V^(1/3) for a Turbula); effective K = K·Fr^n (n = ½ if Fr > 1); σ = σmin + (σmax − σmin)·exp(−γ·effective K).', 'Target K = −(1/γ)·ln[(target σ − σmin)/(σmax − σmin)]; R = K / (V^(1/3)·H); time = R / N.');
+    L.push('Range of validity: group “' + S.group + '”, effective K between ' + f(Math.min(...an.samples.map(s => s.x)), 0) + ' and ' + f(Math.max(...an.samples.map(s => s.x)), 0) + ', reference porosity 0.15.');
+  }
+  L.push('', '_Report generated by the Lubrication calibrator; evaluation thresholds and tolerances to be validated by the team._');
+  return L.join('\n');
+}
+function viewReport() {
+  if (!S.an) return noData;
+  const txt = buildReport();
+  return `<section class="card"><h2>Summary report</h2><div class="row"><button class="btn primary" data-act="repcopy">Copy the report</button>${dl ? '<button class="btn" data-act="repdl">Download (.md)</button>' : ''}</div><div id="flash2" class="flash" role="status">${esc(S.msg)}</div><pre class="report" id="reptxt">${esc(txt)}</pre></section>`;
+}
+
+/* ---------- rendering, events ---------- */
+function stepBadge(k) {
+  if (k === 'evaluation') { const o = overall(); return o ? o.code : ''; }
+  if (k === 'validation' && S._val) { const c = [S._val.ext && S._val.ext.code, S._val.ffv && S._val.ffv.code].filter(Boolean); return c.length ? c.reduce((a, b) => RANK[b] > RANK[a] ? b : a) : ''; }
+  return '';
+}
+function render() {
+  $('#steps').innerHTML = STEPS.map(([k, l], i) => `<button class="step ${S.step === k ? 'on' : ''}" data-act="step" data-k="${k}"><span class="num">${i + 1}</span>${l}<i class="dot ${stepBadge(k)}"></i></button>`).join('');
+  const views = { procedure: viewProc, donnees: viewData, evaluation: viewEval, calibration: viewCalib, validation: viewValid, utilisation: viewUse, rapport: viewReport };
+  $('#view').innerHTML = views[S.step]();
+  if (S.step === 'utilisation') updateU();
+  const fi = $('#file'); if (fi) fi.addEventListener('change', e => { const fl = e.target.files[0]; if (fl) loadFile(fl); });
+  const dr = $('#drop'); if (dr) { dr.addEventListener('dragover', e => { e.preventDefault(); dr.classList.add('over'); }); dr.addEventListener('dragleave', () => dr.classList.remove('over')); dr.addEventListener('drop', e => { e.preventDefault(); const fl = e.dataTransfer.files[0]; if (fl) loadFile(fl); }); }
+  const nb = stepBadge('validation'); const vd = document.querySelector('[data-k="validation"] .dot'); if (vd && nb) vd.className = 'dot ' + nb;
+}
+function flash(msg) { S.msg = msg; document.querySelectorAll('.flash').forEach(e => e.textContent = msg); setTimeout(() => { if (S.msg === msg) { S.msg = ''; document.querySelectorAll('.flash').forEach(e => e.textContent = ''); } }, 3500); }
+async function copyText(t, ok) { try { await navigator.clipboard.writeText(t); flash(ok); } catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); let done = false; try { done = document.execCommand('copy'); } catch (e2) { /* ignore */ } ta.remove(); flash(done ? ok : 'Copy refused: select the text and copy it manually.'); } }
+async function saveXlsx() {
+  const blob = new Blob([b64bytes(TEMPLATE_XLSX_B64)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  if (dl) { await saveFile('lubrication_data_template.xlsx', blob); return; }
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'lubrication_data_template.xlsx'; document.body.appendChild(a); a.click(); a.remove(); flash('Download started. If nothing happens, open the app from claude.ai or from the local file.'); } catch (e) { flash('Download unavailable in this view.'); }
+}
+async function saveFile(name, data) { try { await dl.save({ filename: name, data }); flash('File offered for download.'); } catch (e) { flash(e && e.code === 'declined' ? 'Download declined.' : 'Download unavailable: use Copy.'); } }
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act;
+  if (a === 'step') { S.step = b.dataset.k; render(); window.scrollTo(0, 0); }
+  else if (a === 'example') { load(genExample(b.dataset.k), { complet: 'complete-example-fictitious.csv', completer: 'example-to-complete-fictitious.csv', refaire: 'example-to-redo-fictitious.csv' }[b.dataset.k]); S.step = 'evaluation'; render(); }
+  else if (a === 'paste') { const t = $('#paste').value; if (t.trim()) load(t, 'pasted text'); else flash('Text area is empty.'); }
+  else if (a === 'tplcopy') copyText(TEMPLATE, 'Template copied: paste it into a spreadsheet or a .csv file.');
+  else if (a === 'xlsxdl') saveXlsx();
+  else if (a === 'tpldl') saveFile('lubrication_data_template.csv', TEMPLATE);
+  else if (a === 'repcopy') copyText(buildReport(), 'Report copied.');
+  else if (a === 'repdl') saveFile('lubrication_calibration_report.md', buildReport());
+});
+document.addEventListener('change', e => {
+  const t = e.target, b = t.dataset && t.dataset.bind; if (!b) return;
+  if (b === 'grp') { S.group = t.value; S.vgroup = null; S.tol = null; S.kref = null; S.u = null; analyze(); render(); }
+  else if (b === 'map') { S.map[t.dataset.f] = Number(t.value); const sg = S.group; rebuild(); S.group = S.groups.some(g => g.name === sg) ? sg : S.group; analyze(); render(); }
+  else if (b === 'crit') { S.crit[t.dataset.k] = Number(t.value); analyze(); render(); }
+  else if (b === 'tol') { S.tol = Math.max(0.01, Number(t.value)); render(); }
+  else if (b === 'vgrp') { S.vgroup = t.value; render(); }
+  else if (b === 'kref') { S.kref = Number(t.value); render(); }
+});
+document.addEventListener('input', e => { if (e.target.classList && e.target.classList.contains('u-in')) updateU(); });
+(async () => { try { dl = await claude.use('downloads'); } catch (e) { dl = null; } if (['procedure', 'donnees', 'rapport'].includes(S.step)) render(); })();
+load(genExample('complet'), 'complete-example-fictitious.csv'); S.step = 'procedure'; render();
+
+</script>
+</body>
+</html>
