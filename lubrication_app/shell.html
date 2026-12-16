@@ -74,6 +74,13 @@ details{margin:8px 0}summary{cursor:pointer;color:var(--accent);font-weight:500}
 pre.report{white-space:pre-wrap;font:12.5px/1.55 var(--mono);background:var(--bg);padding:14px;border-radius:8px;overflow-x:auto;max-height:560px}
 .empty{color:var(--muted);padding:14px 0}.radio{display:inline-flex;gap:6px;align-items:center}
 table.edit input{width:100%;min-width:70px}table.edit input.name{min-width:120px}table.edit input[type=checkbox]{width:auto}
+
+.hero{border-left:6px solid var(--accent)}
+.flow{list-style:none;counter-reset:f;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0;padding:0}
+.flow li{counter-increment:f;background:var(--bg);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;position:relative}
+.flow li::before{content:counter(f);font:600 12px var(--mono);color:var(--accent);background:var(--soft);width:22px;height:22px;border-radius:50%;display:grid;place-items:center;margin-bottom:4px}
+.flow li span{font-size:13px;color:var(--muted)}
+.rules{margin:6px 0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:80ch}
 @media (max-width:600px){h1{font-size:20px}.card{padding:14px}.priv{margin-left:0}}
 @media (prefers-reduced-motion:no-preference){.step,.btn{transition:border-color .15s,color .15s}}
 </style>

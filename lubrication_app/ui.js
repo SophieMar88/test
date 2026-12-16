@@ -2,10 +2,10 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const f = (v, d = 2) => fin(v) ? v.toFixed(d).replace('.', ',').replace('-', '−') : '–';
-const STEPS = [['donnees', 'Données'], ['evaluation', 'Évaluation'], ['calibration', 'Calibration'], ['validation', 'Validation'], ['utilisation', 'Utilisation'], ['rapport', 'Rapport']];
+const STEPS = [['procedure', 'Procédure'], ['donnees', 'Données'], ['evaluation', 'Évaluation'], ['calibration', 'Calibration'], ['validation', 'Validation'], ['utilisation', 'Utilisation'], ['rapport', 'Rapport']];
 const RANK = { ok: 0, caveat: 1, complete: 2, redo: 3 };
 const VTXT = { ok: 'Exploitable', caveat: 'Exploitable avec réserves', complete: 'À compléter', redo: 'À refaire' };
-const S = { raw: '', name: '', tbl: null, map: null, recs: [], issues: [], groups: [], group: null, vgroup: null, crit: Object.assign({}, CRIT), step: 'donnees', tol: null, kref: null, an: null, ff: null, gAn: {}, u: null, msg: '', loadErr: '' };
+const S = { raw: '', name: '', tbl: null, map: null, recs: [], issues: [], groups: [], group: null, vgroup: null, crit: Object.assign({}, CRIT), step: 'procedure', tol: null, kref: null, an: null, ff: null, gAn: {}, u: null, msg: '', loadErr: '' };
 let dl = null;
 
 /* ---------- graphiques SVG ---------- */
@@ -49,12 +49,61 @@ const BCOL = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'];
 function blenderColors(samples) { const m = {}; let i = 0; for (const s of samples) if (!(s.blender in m)) m[s.blender] = BCOL[i++ % 6]; return m; }
 function curveX(xmax, n = 160) { return Array.from({ length: n + 1 }, (_, i) => xmax * i / n); }
 
+
+/* ---------- lecture d'un classeur .xlsx (sans bibliothèque) ---------- */
+async function inflateRaw(u8) {
+  if (typeof DecompressionStream === 'undefined') throw new Error('Ce navigateur ne sait pas lire les .xlsx : exportez l’onglet « Données » en CSV.');
+  const ds = new DecompressionStream('deflate-raw');
+  return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(ds)).arrayBuffer());
+}
+async function unzip(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf); let e = u8.length - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('Fichier .xlsx illisible.');
+  const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const files = {}, td = new TextDecoder();
+  for (let i = 0; i < n; i++) {
+    const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lho = dv.getUint32(p + 42, true);
+    const name = td.decode(u8.subarray(p + 46, p + 46 + nl)), l2 = dv.getUint16(lho + 26, true), x2 = dv.getUint16(lho + 28, true);
+    files[name] = { method: dv.getUint16(p + 10, true), size: dv.getUint32(p + 20, true), start: lho + 30 + l2 + x2 }; p += 46 + nl + xl + cl;
+  }
+  return async name => { const fl = files[name]; if (!fl) return null; const d = u8.subarray(fl.start, fl.start + fl.size); return td.decode(fl.method === 0 ? d : await inflateRaw(d)); };
+}
+async function xlsxToText(buf) {
+  const rd = await unzip(buf), dp = new DOMParser(), xml = s => dp.parseFromString(s, 'application/xml');
+  const wbx = xml(await rd('xl/workbook.xml')), rels = xml(await rd('xl/_rels/workbook.xml.rels'));
+  const sheets = [...wbx.getElementsByTagName('sheet')].map(sh => ({ name: sh.getAttribute('name'), rid: sh.getAttribute('r:id') || sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') }));
+  const target = rid => { const r = [...rels.getElementsByTagName('Relationship')].find(x => x.getAttribute('Id') === rid); if (!r) return null; const t = r.getAttribute('Target'); return t.startsWith('/') ? t.slice(1) : 'xl/' + t; };
+  const pick = sheets.find(s => /donn|data/i.test(s.name)) || sheets.find(s => !/instruction|exemple|plan/i.test(s.name)) || sheets[0];
+  const ssx = await rd('xl/sharedStrings.xml'), shared = ssx ? [...xml(ssx).getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
+  const sx = await rd(target(pick.rid)); if (!sx) throw new Error('Onglet de données introuvable.');
+  const rows = []; let maxc = 0;
+  for (const rw of xml(sx).getElementsByTagName('row')) {
+    const arr = [];
+    for (const c of rw.getElementsByTagName('c')) {
+      const ref = c.getAttribute('r') || '', col = ref.replace(/[0-9]/g, ''); let idx = 0; for (const ch of col) idx = idx * 26 + (ch.charCodeAt(0) - 64); idx--;
+      const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0], is = c.getElementsByTagName('is')[0];
+      let val = '';
+      if (t === 's' && v) val = shared[Number(v.textContent)] || ''; else if (t === 'inlineStr' && is) val = [...is.getElementsByTagName('t')].map(x => x.textContent).join(''); else if (v) val = v.textContent;
+      if (idx >= 0) { arr[idx] = String(val).replace(/[\t\r\n]+/g, ' '); maxc = Math.max(maxc, idx + 1); }
+    }
+    rows.push(arr);
+  }
+  return { text: rows.map(r => Array.from({ length: maxc }, (_, i) => r[i] || '').join('\t')).join('\n'), sheet: pick.name };
+}
+async function loadFile(fl) {
+  try {
+    if (/\.xlsx$/i.test(fl.name)) { const r = await xlsxToText(await fl.arrayBuffer()); load(r.text, fl.name + ' (onglet ' + r.sheet + ')'); }
+    else load(await fl.text(), fl.name);
+  } catch (e) { S.loadErr = e.message || 'Lecture impossible.'; render(); }
+}
+function b64bytes(b) { const bin = atob(b), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+
 /* ---------- état et calculs ---------- */
 function load(text, name) {
   S.loadErr = '';
   const t = parseTable(text);
-  if (!t) { S.loadErr = 'Le fichier ne contient pas d’en-tête et de lignes de données.'; render(); return; }
-  S.raw = text; S.name = name; S.tbl = t; S.map = autoMap(t.header); rebuild(); S.step = 'donnees'; render();
+  if (!t) { S.loadErr = 'Aucune ligne de données trouvée : remplissez l’onglet « Données » du modèle à partir de la ligne 2, puis réimportez le fichier.'; render(); return; }
+  S.raw = text; S.name = name; S.tbl = t; S.map = autoMap(t.header); rebuild(); if (S.step === 'procedure') S.step = 'donnees'; render();
 }
 function rebuild() {
   const b = buildRecords(S.tbl, S.map); S.recs = b.recs; S.issues = b.issues; S.groups = groupsOf(S.recs);
@@ -92,13 +141,48 @@ function groupSelect(id, val, opts) { return `<select id="${id}" data-bind="${id
 const noData = '<p class="empty">Chargez d’abord des données dans l’étape 1.</p>';
 const noModel = '<p class="empty">Aucun modèle de mélange ajusté pour ce groupe : voir l’étape « Évaluation ».</p>';
 
+
+/* ---------- étape 0 : procédure ---------- */
+function viewProc() {
+  return `<section class="card hero"><h2>Procédure : quoi mesurer, dans quel ordre, et comment le saisir</h2>
+  <p class="lead">Quatre séries d’essais suffisent pour calibrer, valider et utiliser les modèles de lubrification. Faites les essais, remplissez le modèle Excel, puis importez-le : l’appli évalue vos données et dit s’il faut les compléter ou les refaire.</p>
+  <ol class="flow"><li><b>Mélanger</b><span>des lots à plusieurs niveaux de K</span></li><li><b>Comprimer et mesurer</b><span>la TS à plusieurs porosités</span></li><li><b>Remplir</b><span>le modèle Excel</span></li><li><b>Importer</b><span>dans l’appli, étape Données</span></li></ol>
+  <div class="row"><button class="btn primary" data-act="xlsxdl">Télécharger le modèle Excel (.xlsx)</button><button class="btn" data-act="tplcopy">Copier le modèle CSV</button><button class="btn ghost" data-act="step" data-k="donnees">Importer mes données →</button></div>
+  <div class="flash" role="status">${esc(S.msg)}</div>
+  <p class="small">Le classeur contient quatre onglets : <b>Instructions</b> (comment remplir, calculs de TS et de porosité, dictionnaire des colonnes), <b>Données</b> (à remplir), <b>Exemple rempli</b> et <b>Plan d’expériences</b> (calcule les tours et durées à tester à partir de V, H et N).</p></section>
+  <section class="card"><h2>1. Expériences à réaliser</h2>${table(['Série', 'Quand', 'Plan minimal', 'Ce qu’on en tire'], [
+    ['<b>A. Courbe de lubrification</b> au laboratoire', 'toujours', '6 à 8 niveaux de K (R croissant) : un sans mélange (t = 0), 3 à 4 dans la décroissance, 2 sur le plateau. Doubles sur au moins 3 niveaux. 3 à 4 porosités par échantillon, de 0,10 à 0,20.', 'σmax, σmin, γ, β (modèle KM)'],
+    ['<b>B. Haute intensité</b>', 'si mini-blender ou Fr &gt; 1', 'au moins 3 vitesses, 4 à 5 durées par vitesse, plus un point sans mélange. Noter le rayon du mélangeur.', 'contrôle de n = ½, transfert vers un bin'],
+    ['<b>C. Feed frame</b>', 'si le feed frame est étudié', 'au moins 2 niveaux de K de mélange × 3 vitesses de palettes, 2 comprimés par condition. Mesurer le temps de séjour.', 'λFF, fenêtre de vitesse des palettes'],
+    ['<b>D. Lots de validation</b>', 'toujours', '3 à 5 lots à un autre scale ou dans un autre mélangeur, réglés aux tours prédits ; 2 lots feed frame. Les marquer <code>role = valid</code>.', 'verdict « validé / non validé »']])}
+  <p class="small">Pour choisir les valeurs de R de la série A, utilisez l’onglet « Plan d’expériences » du modèle Excel : il donne, pour votre mélangeur, les tours et la durée de chaque niveau à partir d’un γ provisoire.</p></section>
+  <section class="card"><h2>2. Quoi relever</h2>${table(['À relever', 'Colonne Excel', 'Comment'], [
+    ['Identification', '<code>id</code>, <code>formulation</code>, <code>lubricant_pct</code>, <code>role</code>', 'un id par échantillon ; même id sur plusieurs lignes pour un profil TS–porosité'],
+    ['Procédé de mélange', '<code>V_cm3</code>, <code>H</code>, <code>N_rpm</code>, <code>t_min</code> (ou <code>R_rev</code>), <code>radius_m</code>', 'volume, headspace (1 − poudre / volume), vitesse, temps ; rayon si haute intensité'],
+    ['Résistance à la traction', '<code>TS_MPa</code>', 'TS = 2F / (π·D·t) : F force de rupture (N), D diamètre et t épaisseur (mm)'],
+    ['Porosité du comprimé', '<code>porosity</code>', 'ε = 1 − ρ<sub>comprimé</sub> / ρ<sub>vrai</sub>, avec ρ<sub>comprimé</sub> = masse / (π·D²·t/4)'],
+    ['Feed frame', '<code>stage = ff</code>, <code>blend_K</code>, <code>ff_rpm</code>, <code>rp_m</code>, <code>tF_s</code>, <code>Np</code>', 'K du mélange, vitesse et rayon des palettes, temps de séjour, nombre de palettes']])}</section>
+  <section class="card"><h2>3. Ce qui rend les données exploitables</h2><ul class="rules">
+    <li>Au moins <b>6 niveaux de K</b>, dont un sans mélange et au moins deux sur le plateau (K au moins égal à 3/γ).</li>
+    <li>Au moins <b>3 niveaux répétés</b> en double : sans répétitions, le bruit de mesure n’est pas connu.</li>
+    <li>Des porosités qui <b>encadrent 0,15</b> (par exemple 0,10 à 0,20), pas une seule porosité différente de 0,15.</li>
+    <li>Une dispersion de répétabilité <b>inférieure à 10 %</b> (CV), et une TS qui ne remonte pas quand K augmente.</li>
+    <li>Un même groupe (formulation × concentration) par modèle : changer l’un des deux impose de recalibrer.</li></ul></section>
+  <section class="card"><h2>4. Après l’import : que dit le verdict ?</h2>${table(['Verdict', 'Signification', 'Action au laboratoire'], [
+    ['<span class="vtag ok">Exploitable</span>', 'données suffisantes et de bonne qualité', 'aucune : passer à la calibration'],
+    ['<span class="vtag caveat">Exploitable avec réserves</span>', 'modèle calibrable, quelques points faibles', 'lire les réserves ; vérifier par un lot de validation'],
+    ['<span class="vtag complete">À compléter</span>', 'il manque des niveaux (plateau, départ, répétitions…)', 'ne pas refaire les lots existants : mesurer les niveaux proposés par l’appli, puis réimporter'],
+    ['<span class="vtag redo">À refaire</span>', 'dispersion, signal ou ajustement insuffisants, ou valeurs aberrantes', 'refaire ou re-mesurer les lots et points signalés']])}
+  <div class="row"><button class="btn primary" data-act="step" data-k="donnees">Importer mes données →</button><button class="btn ghost" data-act="step" data-k="evaluation">Voir l’exemple d’évaluation</button></div></section>`;
+}
+
 /* ---------- étape 1 : données ---------- */
 function viewData() {
   const hdr = S.tbl ? S.tbl.header : [];
   let h = `<section class="card"><h2>Importer des données de laboratoire</h2>
-  <p class="lead">Un fichier CSV (séparateur virgule, point-virgule ou tabulation), une ligne par comprimé ou par lot. L’appli reconnaît les noms de colonnes usuels et calcule K, Fr et K_FF. Tout reste dans votre navigateur.</p>
+  <p class="lead">Le modèle Excel rempli (.xlsx, onglet « Données ») ou un CSV (séparateur virgule, point-virgule ou tabulation), une ligne par comprimé ou par lot. Le modèle est téléchargeable à l’étape « Procédure ». L’appli reconnaît les noms de colonnes usuels et calcule K, Fr et K_FF. Tout reste dans votre navigateur.</p>
   <div class="row">
-    <label class="btn primary" for="file">Choisir un fichier CSV</label><input id="file" type="file" accept=".csv,.tsv,.txt" hidden>
+    <label class="btn primary" for="file">Choisir un fichier Excel ou CSV</label><input id="file" type="file" accept=".xlsx,.csv,.tsv,.txt" hidden>
     <button class="btn" data-act="example" data-k="complet">Exemple complet (fictif)</button>
     <button class="btn" data-act="example" data-k="completer">Exemple à compléter</button>
     <button class="btn" data-act="example" data-k="refaire">Exemple à refaire</button>
@@ -385,15 +469,20 @@ function stepBadge(k) {
 }
 function render() {
   $('#steps').innerHTML = STEPS.map(([k, l], i) => `<button class="step ${S.step === k ? 'on' : ''}" data-act="step" data-k="${k}"><span class="num">${i + 1}</span>${l}<i class="dot ${stepBadge(k)}"></i></button>`).join('');
-  const views = { donnees: viewData, evaluation: viewEval, calibration: viewCalib, validation: viewValid, utilisation: viewUse, rapport: viewReport };
+  const views = { procedure: viewProc, donnees: viewData, evaluation: viewEval, calibration: viewCalib, validation: viewValid, utilisation: viewUse, rapport: viewReport };
   $('#view').innerHTML = views[S.step]();
   if (S.step === 'utilisation') updateU();
-  const fi = $('#file'); if (fi) fi.addEventListener('change', e => { const fl = e.target.files[0]; if (fl) fl.text().then(t => load(t, fl.name)); });
-  const dr = $('#drop'); if (dr) { dr.addEventListener('dragover', e => { e.preventDefault(); dr.classList.add('over'); }); dr.addEventListener('dragleave', () => dr.classList.remove('over')); dr.addEventListener('drop', e => { e.preventDefault(); const fl = e.dataTransfer.files[0]; if (fl) fl.text().then(t => load(t, fl.name)); }); }
+  const fi = $('#file'); if (fi) fi.addEventListener('change', e => { const fl = e.target.files[0]; if (fl) loadFile(fl); });
+  const dr = $('#drop'); if (dr) { dr.addEventListener('dragover', e => { e.preventDefault(); dr.classList.add('over'); }); dr.addEventListener('dragleave', () => dr.classList.remove('over')); dr.addEventListener('drop', e => { e.preventDefault(); const fl = e.dataTransfer.files[0]; if (fl) loadFile(fl); }); }
   const nb = stepBadge('validation'); const vd = document.querySelector('[data-k="validation"] .dot'); if (vd && nb) vd.className = 'dot ' + nb;
 }
 function flash(msg) { S.msg = msg; document.querySelectorAll('.flash').forEach(e => e.textContent = msg); setTimeout(() => { if (S.msg === msg) { S.msg = ''; document.querySelectorAll('.flash').forEach(e => e.textContent = ''); } }, 3500); }
 async function copyText(t, ok) { try { await navigator.clipboard.writeText(t); flash(ok); } catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); let done = false; try { done = document.execCommand('copy'); } catch (e2) { /* ignore */ } ta.remove(); flash(done ? ok : 'Copie refusée : sélectionnez le texte et copiez-le à la main.'); } }
+async function saveXlsx() {
+  const blob = new Blob([b64bytes(TEMPLATE_XLSX_B64)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  if (dl) { await saveFile('modele_donnees_lubrification.xlsx', blob); return; }
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'modele_donnees_lubrification.xlsx'; document.body.appendChild(a); a.click(); a.remove(); flash('Téléchargement lancé. Si rien ne se passe, ouvrez l’appli depuis claude.ai ou depuis le fichier local.'); } catch (e) { flash('Téléchargement indisponible dans cette vue.'); }
+}
 async function saveFile(name, data) { try { await dl.save({ filename: name, data }); flash('Fichier proposé au téléchargement.'); } catch (e) { flash(e && e.code === 'declined' ? 'Téléchargement refusé.' : 'Téléchargement indisponible : utilisez Copier.'); } }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act;
@@ -401,6 +490,7 @@ document.addEventListener('click', e => {
   else if (a === 'example') { load(genExample(b.dataset.k), { complet: 'exemple-complet-fictif.csv', completer: 'exemple-a-completer-fictif.csv', refaire: 'exemple-a-refaire-fictif.csv' }[b.dataset.k]); S.step = 'evaluation'; render(); }
   else if (a === 'paste') { const t = $('#paste').value; if (t.trim()) load(t, 'texte collé'); else flash('Zone de texte vide.'); }
   else if (a === 'tplcopy') copyText(TEMPLATE, 'Modèle copié : collez-le dans un tableur ou un fichier .csv.');
+  else if (a === 'xlsxdl') saveXlsx();
   else if (a === 'tpldl') saveFile('modele_donnees_lubrification.csv', TEMPLATE);
   else if (a === 'repcopy') copyText(buildReport(), 'Rapport copié.');
   else if (a === 'repdl') saveFile('rapport_calibration_lubrification.md', buildReport());
@@ -415,5 +505,5 @@ document.addEventListener('change', e => {
   else if (b === 'kref') { S.kref = Number(t.value); render(); }
 });
 document.addEventListener('input', e => { if (e.target.classList && e.target.classList.contains('u-in')) updateU(); });
-(async () => { try { dl = await claude.use('downloads'); } catch (e) { dl = null; } if (S.step === 'donnees' || S.step === 'rapport') render(); })();
-load(genExample('complet'), 'exemple-complet-fictif.csv'); S.step = 'donnees'; render();
+(async () => { try { dl = await claude.use('downloads'); } catch (e) { dl = null; } if (['procedure', 'donnees', 'rapport'].includes(S.step)) render(); })();
+load(genExample('complet'), 'exemple-complet-fictif.csv'); S.step = 'procedure'; render();
